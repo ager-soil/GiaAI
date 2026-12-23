@@ -3,6 +3,7 @@ import re
 import sys
 import threading
 import os
+import time
 
 from PySide6.QtCore import QByteArray, QPointF, QRectF, Qt, QThread, QTimer, Signal, QUrl
 from PySide6.QtGui import (
@@ -86,6 +87,129 @@ def material_icon(name, color="#174D3A", size=24):
     renderer.render(painter)
     painter.end()
     return QIcon(pixmap)
+
+
+# --------------------------------------------------
+# MUSIC AWARENESS — WINDOWS WASAPI LOOPBACK
+# Captures output audio only; it never opens the microphone.
+# --------------------------------------------------
+
+class MusicMonitorWorker(QThread):
+    music_update = Signal(bool, float, bool)
+    unavailable = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._stop_event = threading.Event()
+
+    def stop(self):
+        self._stop_event.set()
+
+    def run(self):
+        try:
+            import sounddevice as sd
+            import numpy as np
+
+            loopback = None
+            for index, device in enumerate(sd.query_devices()):
+                host_api = sd.query_hostapis(device["hostapi"])["name"]
+                if (
+                    "wasapi" in host_api.lower()
+                    and "loopback" in device["name"].lower()
+                    and int(device["max_input_channels"]) > 0
+                ):
+                    loopback = (index, device)
+                    break
+
+            if loopback is None:
+                self.unavailable.emit(
+                    "Windows audio loopback device not found. "
+                    "Music awareness needs a WASAPI loopback input."
+                )
+                return
+
+            device_index, device_info = loopback
+            channels = min(2, int(device_info["max_input_channels"]))
+            sample_rate = int(device_info["default_samplerate"])
+            baseline = 0.004
+            active_blocks = 0
+            quiet_blocks = 0
+            was_active = False
+            previous_peak = 0.0
+            last_beat = 0.0
+            callback_count = 0
+
+            def receive_audio(indata, frames, time_info, status):
+                nonlocal baseline, active_blocks, quiet_blocks
+                nonlocal was_active, previous_peak, last_beat, callback_count
+
+                if self._stop_event.is_set():
+                    return
+
+                level = float(np.sqrt(np.mean(np.square(indata))))
+                baseline = baseline * 0.985 + level * 0.015
+                threshold = max(0.008, baseline * 1.75)
+
+                if level > threshold:
+                    active_blocks += 1
+                    quiet_blocks = 0
+                else:
+                    quiet_blocks += 1
+                    active_blocks = max(0, active_blocks - 1)
+
+                if not was_active and active_blocks >= 3:
+                    was_active = True
+                elif was_active and quiet_blocks >= 14:
+                    was_active = False
+                    active_blocks = 0
+
+                now = time.monotonic()
+                beat = (
+                    was_active
+                    and level > max(threshold * 1.35, previous_peak * 1.18)
+                    and now - last_beat > 0.24
+                )
+                if beat:
+                    last_beat = now
+                previous_peak = max(level, previous_peak * 0.88)
+                callback_count += 1
+
+                if callback_count % 2 == 0 or beat:
+                    self.music_update.emit(
+                        was_active,
+                        min(1.0, level * 18.0),
+                        beat
+                    )
+
+            with sd.InputStream(
+                device=device_index,
+                samplerate=sample_rate,
+                channels=channels,
+                dtype="float32",
+                blocksize=2048,
+                callback=receive_audio
+            ):
+                while not self._stop_event.wait(0.1):
+                    pass
+
+        except Exception as error:
+            if not self._stop_event.is_set():
+                self.unavailable.emit(str(error))
+
+
+class VibeCommentWorker(QThread):
+    failed = Signal(str)
+
+    def __init__(self, phrase, parent=None):
+        super().__init__(parent)
+        self.phrase = phrase
+
+    def run(self):
+        try:
+            from Gia import stream_speak
+            stream_speak(self.phrase)
+        except Exception as error:
+            self.failed.emit(str(error))
 
 
 # --------------------------------------------------
@@ -328,6 +452,21 @@ class GiaWindow(QMainWindow):
         self.build_interface()
         self.set_status("Idle")
 
+        self.music_active = False
+        self.music_level = 0.0
+        self.music_started_at = None
+        self.last_vibe_comment_at = 0.0
+        self.vibe_comment_index = 0
+        self.vibe_comment_worker = None
+        self.music_monitor = MusicMonitorWorker(self)
+        self.music_monitor.music_update.connect(self.on_music_update)
+        self.music_monitor.unavailable.connect(self.on_music_monitor_unavailable)
+        self.music_monitor.start()
+        self.vibe_comment_timer = QTimer(self)
+        self.vibe_comment_timer.setInterval(1000)
+        self.vibe_comment_timer.timeout.connect(self.maybe_speak_vibe_comment)
+        self.vibe_comment_timer.start()
+
     # --------------------------------------------------
     # INTERFACE STRUCTURE
     # --------------------------------------------------
@@ -524,6 +663,16 @@ class GiaWindow(QMainWindow):
         layout.addWidget(self.create_hud_card(
             "Voice system", "Speech input and spoken responses", "READY"
         ))
+        music_card = self.create_hud_card(
+            "Music awareness", "Listening to system audio output", "SCANNING"
+        )
+        self.music_status_label = QLabel("WAITING FOR MUSIC")
+        self.music_status_label.setFont(QFont("Segoe UI", 8, QFont.Weight.DemiBold))
+        self.music_status_label.setStyleSheet(
+            "color: #78EBD5; border: none;"
+        )
+        music_card.layout().addWidget(self.music_status_label)
+        layout.addWidget(music_card)
         layout.addWidget(self.create_hud_card(
             "Memory", "Conversation history stored on this device", "LOCAL"
         ))
@@ -1218,6 +1367,66 @@ class GiaWindow(QMainWindow):
             return "curious"
         return "neutral"
 
+    def on_music_monitor_unavailable(self, reason):
+        if hasattr(self, "music_status_label"):
+            self.music_status_label.setText("LOOPBACK UNAVAILABLE")
+            self.music_status_label.setToolTip(reason)
+
+    def on_music_update(self, active, level, beat):
+        self.music_level = level
+        if active != self.music_active:
+            self.music_active = active
+            if active:
+                self.music_started_at = time.monotonic()
+                self.last_vibe_comment_at = self.music_started_at - 90
+                if hasattr(self, "music_status_label"):
+                    self.music_status_label.setText("VIBE MODE ACTIVE")
+                if hasattr(self, "left_activity_label") and not self.is_worker_running():
+                    self.left_activity_label.setText("Vibing with your music")
+            else:
+                self.music_started_at = None
+                if hasattr(self, "music_status_label"):
+                    self.music_status_label.setText("WAITING FOR MUSIC")
+                if hasattr(self, "left_activity_label") and not self.is_worker_running():
+                    self.left_activity_label.setText("Waiting for your next instruction")
+
+        if getattr(self, "avatar_page_ready", False):
+            self.avatar_view.page().runJavaScript(
+                "window.setGiaMusic && window.setGiaMusic("
+                f"{'true' if active else 'false'}, {level:.4f}, "
+                f"{'true' if beat else 'false'});"
+            )
+
+    def maybe_speak_vibe_comment(self):
+        if not self.music_active or self.music_started_at is None:
+            return
+        if self.is_worker_running() or self.is_recording:
+            return
+        if self.vibe_comment_worker is not None and self.vibe_comment_worker.isRunning():
+            return
+
+        now = time.monotonic()
+        if now - self.music_started_at < 150:
+            return
+        if now - self.last_vibe_comment_at < 240:
+            return
+
+        remarks = (
+            "This one has a lovely groove, sir.",
+            "I'm catching the rhythm. This track has energy.",
+            "Okay, this beat is hard to ignore.",
+            "Nice choice. I'm vibing along with you.",
+            "That rhythm is pretty infectious."
+        )
+        phrase = remarks[self.vibe_comment_index % len(remarks)]
+        self.vibe_comment_index += 1
+        self.last_vibe_comment_at = now
+        self.vibe_comment_worker = VibeCommentWorker(phrase, self)
+        self.vibe_comment_worker.finished.connect(
+            lambda: setattr(self, "vibe_comment_worker", None)
+        )
+        self.vibe_comment_worker.start()
+
     def set_status(self, status):
         normalized = status.upper()
         self.avatar_state = {
@@ -1526,6 +1735,17 @@ class GiaWindow(QMainWindow):
     # --------------------------------------------------
 
     def closeEvent(self, event):
+        if hasattr(self, "music_monitor") and self.music_monitor.isRunning():
+            self.music_monitor.stop()
+            if not self.music_monitor.wait(1800):
+                self._close_when_worker_finishes = True
+                self.setWindowTitle("Gia — Stopping music awareness…")
+                self.music_monitor.finished.connect(
+                    lambda: QTimer.singleShot(0, self.close)
+                )
+                event.ignore()
+                return
+
         recording_active = (
             self.recording_worker is not None
             and self.recording_worker.isRunning()
