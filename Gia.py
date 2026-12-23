@@ -325,11 +325,12 @@ def think_stream(text, on_text, image_path=None):
     return answer
 
 
-def stream_speak(text):
+def stream_speak(text, audio_output=None):
     """
-    Stream speech audio for one sentence and play PCM chunks as they arrive.
+    Generate speech for a text batch and write its PCM chunks to an output stream.
 
-    Gemini 3.8 TTS streaming returns raw 24 kHz, mono, 16-bit PCM audio.
+    The desktop interface supplies one persistent 24 kHz mono output stream for
+    the whole response. Terminal mode can omit it and get a temporary stream.
     """
     if not text or not text.strip():
         return
@@ -353,19 +354,24 @@ def stream_speak(text):
         }
     )
 
-    # Keep one output stream open while this sentence's PCM chunks arrive.
-    with sd.RawOutputStream(
-        samplerate=24000,
-        channels=1,
-        dtype="int16"
-    ) as audio_output:
+    def write_response(output_stream):
         for chunk in response_stream:
             if not chunk.candidates or not chunk.candidates[0].content:
                 continue
 
             for part in chunk.candidates[0].content.parts or []:
                 if part.inline_data and part.inline_data.data:
-                    audio_output.write(part.inline_data.data)
+                    output_stream.write(part.inline_data.data)
+
+    if audio_output is not None:
+        write_response(audio_output)
+    else:
+        with sd.RawOutputStream(
+            samplerate=24000,
+            channels=1,
+            dtype="int16"
+        ) as output_stream:
+            write_response(output_stream)
 
 
 def speak(text):
