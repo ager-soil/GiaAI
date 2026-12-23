@@ -4,6 +4,7 @@ import os
 import sqlite3
 from pathlib import Path
 from datetime import datetime, timezone
+from contextlib import contextmanager
 
 import sounddevice as sd
 import soundfile as sf
@@ -43,19 +44,24 @@ MEMORY_ROOT = Path(
 MEMORY_DB = MEMORY_ROOT / "gia_memory.sqlite3"
 
 
+@contextmanager
 def _memory_connection():
     MEMORY_ROOT.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(str(MEMORY_DB), timeout=10)
-    connection.execute("""
-        CREATE TABLE IF NOT EXISTS messages (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
-            content TEXT NOT NULL,
-            created_at TEXT NOT NULL
-        )
-    """)
-    connection.commit()
-    return connection
+    try:
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
+                content TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
+        connection.commit()
+        yield connection
+        connection.commit()
+    finally:
+        connection.close()
 
 
 def save_memory_message(role, content):
