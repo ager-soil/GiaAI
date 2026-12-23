@@ -1,14 +1,14 @@
 # Gia AI
 
-**Gia** is a personal, voice-based AI assistant built with Python and Google's Gemini API. The current version runs in the terminal and can listen to spoken input, generate a conversational response, and speak that response aloud.
-
-> This README describes the implementation currently present in the repository. A graphical interface and additional personal-assistant features are not included in the current version.
+**Gia** is a personal desktop and voice assistant built with Python, PySide6 and Google's Gemini API. Gia supports streamed text and speech, image understanding, and local persistent conversation memory.
 
 ## Current features
 
 - **Voice input:** Records audio from the default microphone using `sounddevice`.
 - **Speech transcription:** Sends recorded WAV audio to the Gemini transcription model.
-- **AI responses:** Uses Gemini to generate replies, with interaction continuity through the previous interaction ID.
+- **AI responses:** Uses Gemini to generate streamed replies, with interaction continuity during a running session.
+- **Image understanding:** Attach an image and ask Gia to analyse it.
+- **Local memory:** Saves conversation text in a SQLite database on the device and restores recent conversation history when Gia is reopened. No separate database server is required.
 - **Text-to-speech:** Generates spoken responses with Gemini TTS and plays them through the default audio output.
 - **Assistant persona:** Configured with a calm, warm, gentle Indian style and concise replies.
 
@@ -21,7 +21,7 @@
 - `soundfile` for WAV audio handling
 - `python-dotenv` for loading the API key from an environment file
 
-The repository's `requirements.txt` also includes `PySide6`; the current `Gia.py` does not yet use it for a graphical interface.
+The desktop interface is built with PySide6. Local memory uses Python's built-in SQLite support.
 
 ## Requirements
 
@@ -105,7 +105,7 @@ GiaAI/
 
 ## Current scope and future development
 
-Gia is currently an early, terminal-based voice assistant. A desktop interface, task management, scheduling, persistent memory, and integrations with other services are potential future additions; they are not represented as implemented features in this version.
+Gia is an evolving desktop assistant. Conversation text is stored locally under `%LOCALAPPDATA%\\Gia\\gia_memory.sqlite3` on Windows (or `~/.local/share/Gia/gia_memory.sqlite3` on other platforms). The local database is excluded from Git by `.gitignore`. Gia still uses Gemini online to generate answers; local storage does not make the AI model itself offline. Attached image files are not copied into the memory database.
 
 ## License
 
