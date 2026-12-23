@@ -290,7 +290,7 @@ class GiaWindow(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("Gia — Personal AI Assistant")
-        self.setMinimumSize(1240, 780)
+        self.setMinimumSize(1240, 760)
         self.resize(1540, 940)
 
         self.worker = None
@@ -328,24 +328,34 @@ class GiaWindow(QMainWindow):
         workspace = QHBoxLayout()
         workspace.setSpacing(14)
 
+        # Left rail: System Overview first, Intelligence directly below.
+        left_column = QVBoxLayout()
+        left_column.setSpacing(12)
         self.left_hud = self.create_left_hud()
-        self.left_hud.setFixedWidth(224)
-        workspace.addWidget(self.left_hud, 0)
+        self.intelligence_panel = self.create_intelligence_panel()
+        left_column.addWidget(self.left_hud, 1)
+        left_column.addWidget(self.intelligence_panel, 1)
 
+        left_container = QWidget()
+        left_container.setLayout(left_column)
+        left_container.setFixedWidth(232)
+        workspace.addWidget(left_container, 0)
+
+        # Main conversation takes the full centre height; composer stays visible.
         centre_column = QVBoxLayout()
         centre_column.setSpacing(12)
-        centre_column.addWidget(self.create_model_stage(), 3)
-        centre_column.addWidget(self.create_chat_area(), 2)
+        centre_column.addWidget(self.create_chat_area(), 1)
         centre_column.addWidget(self.create_input_panel(), 0)
         workspace.addLayout(centre_column, 1)
 
+        # Right rail: model space above upcoming files, events and integrations.
         self.right_hud = self.create_right_hud()
-        self.right_hud.setFixedWidth(236)
+        self.right_hud.setFixedWidth(292)
         workspace.addWidget(self.right_hud, 0)
 
         main_layout.addLayout(workspace, 1)
 
-        # --------------------------------------------------
+    # --------------------------------------------------
     # LEFT AND RIGHT JARVIS-STYLE HUD PANELS
     # --------------------------------------------------
 
@@ -455,7 +465,7 @@ class GiaWindow(QMainWindow):
         layout.addWidget(footer)
         return panel
 
-    def create_right_hud(self):
+    def create_intelligence_panel(self):
         panel, layout = self.create_hud_panel(
             "INTELLIGENCE", "VOICE / MEMORY / CONNECTIVITY"
         )
@@ -480,22 +490,44 @@ class GiaWindow(QMainWindow):
         layout.addWidget(self.create_hud_card(
             "Memory", "Conversation history stored on this device", "LOCAL"
         ))
-        layout.addWidget(self.create_hud_card(
-            "Controls", "Clear chat · Attach image · Microphone"
-        ))
         layout.addStretch()
-        footer = QLabel("GIA  /  PERSONAL AI")
-        footer.setFont(QFont("Segoe UI", 7, QFont.Weight.DemiBold))
-        footer.setStyleSheet(
-            f"color: {COLORS['muted']}; letter-spacing: 1px; border: none;"
-        )
-        layout.addWidget(footer)
         return panel
+
+    def create_right_hud(self):
+        container = QWidget()
+        container_layout = QVBoxLayout(container)
+        container_layout.setContentsMargins(0, 0, 0, 0)
+        container_layout.setSpacing(12)
+
+        self.model_stage = self.create_model_stage()
+        self.model_stage.setMinimumHeight(225)
+        container_layout.addWidget(self.model_stage, 2)
+
+        resources, resource_layout = self.create_hud_panel(
+            "PERSONAL WORKSPACE", "QUICK ACCESS / DAILY FLOW"
+        )
+        resource_layout.setSpacing(8)
+        resource_layout.addWidget(self.create_hud_card(
+            "Upcoming", "Your next reminders and scheduled tasks"
+        ))
+        resource_layout.addWidget(self.create_hud_card(
+            "Files", "Recent and attached documents"
+        ))
+        resource_layout.addWidget(self.create_hud_card(
+            "Today's events", "Daily events and calendar activity"
+        ))
+        resource_layout.addWidget(self.create_hud_card(
+            "Management / Integrations",
+            "Connected services, tools and workspace management"
+        ))
+        resource_layout.addStretch()
+        container_layout.addWidget(resources, 3)
+        return container
 
     def create_model_stage(self):
         stage = QFrame()
         stage.setObjectName("modelStage")
-        stage.setMinimumHeight(285)
+        stage.setMinimumHeight(225)
         stage.setStyleSheet(f"""
             QFrame#modelStage {{
                 background: qlineargradient(
@@ -507,8 +539,8 @@ class GiaWindow(QMainWindow):
             }}
         """)
         layout = QVBoxLayout(stage)
-        layout.setContentsMargins(20, 16, 20, 14)
-        layout.setSpacing(8)
+        layout.setContentsMargins(14, 13, 14, 13)
+        layout.setSpacing(7)
 
         top_row = QHBoxLayout()
         model_title = QLabel("GIA CORE")
@@ -538,10 +570,9 @@ class GiaWindow(QMainWindow):
         layout.addWidget(reserved_label)
         description = QLabel("Reserved for Gia's future holographic model")
         description.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        description.setWordWrap(True)
         description.setFont(QFont("Segoe UI", 8))
-        description.setStyleSheet(
-            "color: #49636B; border: none;"
-        )
+        description.setStyleSheet("color: #49636B; border: none;")
         layout.addWidget(description)
         layout.addStretch(1)
         return stage
@@ -609,8 +640,8 @@ class GiaWindow(QMainWindow):
         )
 
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(24, 22, 24, 22)
-        layout.setSpacing(15)
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(10)
 
         heading = QLabel("Conversation")
         heading.setFont(QFont("Segoe UI", 14, QFont.Weight.Bold))
@@ -620,6 +651,7 @@ class GiaWindow(QMainWindow):
 
         self.chat_scroll = QScrollArea()
         self.chat_scroll.setWidgetResizable(True)
+        self.chat_scroll.setMinimumHeight(240)
         self.chat_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.chat_scroll.setStyleSheet(
             "background: transparent; border: none;"
