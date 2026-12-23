@@ -107,94 +107,66 @@ class MusicMonitorWorker(QThread):
 
     def run(self):
         try:
-            import sounddevice as sd
+            import soundcard as sc
             import numpy as np
 
-            loopback = None
-            for index, device in enumerate(sd.query_devices()):
-                host_api = sd.query_hostapis(device["hostapi"])["name"]
-                if (
-                    "wasapi" in host_api.lower()
-                    and "loopback" in device["name"].lower()
-                    and int(device["max_input_channels"]) > 0
-                ):
-                    loopback = (index, device)
-                    break
+            speaker = sc.default_speaker()
+            if speaker is None:
+                raise RuntimeError("Windows has no default audio output device.")
 
-            if loopback is None:
-                self.unavailable.emit(
-                    "Windows audio loopback device not found. "
-                    "Music awareness needs a WASAPI loopback input."
-                )
-                return
-
-            device_index, device_info = loopback
-            channels = min(2, int(device_info["max_input_channels"]))
-            sample_rate = int(device_info["default_samplerate"])
+            # SoundCard exposes speaker loopback as a virtual microphone.
+            # This is system playback capture, not the physical microphone.
+            loopback = sc.get_microphone(speaker.name, include_loopback=True)
             baseline = 0.004
             active_blocks = 0
             quiet_blocks = 0
             was_active = False
             previous_peak = 0.0
             last_beat = 0.0
-            callback_count = 0
 
-            def receive_audio(indata, frames, time_info, status):
-                nonlocal baseline, active_blocks, quiet_blocks
-                nonlocal was_active, previous_peak, last_beat, callback_count
+            with loopback.recorder(samplerate=22050) as recorder:
+                while not self._stop_event.is_set():
+                    audio = recorder.record(numframes=2048)
+                    if audio is None or not len(audio):
+                        continue
 
-                if self._stop_event.is_set():
-                    return
+                    level = float(np.sqrt(np.mean(np.square(audio))))
+                    baseline = baseline * 0.985 + level * 0.015
+                    threshold = max(0.008, baseline * 1.75)
 
-                level = float(np.sqrt(np.mean(np.square(indata))))
-                baseline = baseline * 0.985 + level * 0.015
-                threshold = max(0.008, baseline * 1.75)
+                    if level > threshold:
+                        active_blocks += 1
+                        quiet_blocks = 0
+                    else:
+                        quiet_blocks += 1
+                        active_blocks = max(0, active_blocks - 1)
 
-                if level > threshold:
-                    active_blocks += 1
-                    quiet_blocks = 0
-                else:
-                    quiet_blocks += 1
-                    active_blocks = max(0, active_blocks - 1)
+                    if not was_active and active_blocks >= 3:
+                        was_active = True
+                    elif was_active and quiet_blocks >= 14:
+                        was_active = False
+                        active_blocks = 0
 
-                if not was_active and active_blocks >= 3:
-                    was_active = True
-                elif was_active and quiet_blocks >= 14:
-                    was_active = False
-                    active_blocks = 0
+                    now = time.monotonic()
+                    beat = (
+                        was_active
+                        and level > max(threshold * 1.35, previous_peak * 1.18)
+                        and now - last_beat > 0.24
+                    )
+                    if beat:
+                        last_beat = now
+                    previous_peak = max(level, previous_peak * 0.88)
 
-                now = time.monotonic()
-                beat = (
-                    was_active
-                    and level > max(threshold * 1.35, previous_peak * 1.18)
-                    and now - last_beat > 0.24
-                )
-                if beat:
-                    last_beat = now
-                previous_peak = max(level, previous_peak * 0.88)
-                callback_count += 1
-
-                if callback_count % 2 == 0 or beat:
                     self.music_update.emit(
                         was_active,
                         min(1.0, level * 18.0),
                         beat
                     )
 
-            with sd.InputStream(
-                device=device_index,
-                samplerate=sample_rate,
-                channels=channels,
-                dtype="float32",
-                blocksize=2048,
-                callback=receive_audio
-            ):
-                while not self._stop_event.wait(0.1):
-                    pass
-
         except Exception as error:
             if not self._stop_event.is_set():
                 self.unavailable.emit(str(error))
+
 
 
 class VibeCommentWorker(QThread):
@@ -1745,6 +1717,18 @@ class GiaWindow(QMainWindow):
                 )
                 event.ignore()
                 return
+
+        if (
+            self.vibe_comment_worker is not None
+            and self.vibe_comment_worker.isRunning()
+        ):
+            self._close_when_worker_finishes = True
+            self.setWindowTitle("Gia — Finishing music comment…")
+            self.vibe_comment_worker.finished.connect(
+                lambda: QTimer.singleShot(0, self.close)
+            )
+            event.ignore()
+            return
 
         recording_active = (
             self.recording_worker is not None
