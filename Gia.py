@@ -143,6 +143,12 @@ def get_memory_messages(limit=60):
     ]
 
 
+
+def clear_memory_messages():
+    """Permanently clear Gia's locally saved conversation messages."""
+    with _memory_connection() as connection:
+        connection.execute("DELETE FROM messages")
+
 def _restart_memory_context(current_text):
     """Restore recent local conversation context after Gia restarts."""
     if last_id is not None:
