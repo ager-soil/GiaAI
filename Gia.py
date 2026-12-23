@@ -100,8 +100,7 @@ def _restart_memory_context(current_text):
     for item in messages:
         speaker = "User" if item["role"] == "user" else "Gia"
         lines.append(f"{speaker}: {item['content']}")
-    return "
-".join(lines)
+    return "\n".join(lines)
 
 
 def listen():
