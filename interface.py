@@ -635,9 +635,13 @@ class GiaWindow(QMainWindow):
         top_row.addWidget(self.model_status_label)
         layout.addLayout(top_row)
 
+        self.avatar_state = "idle"
+        self.avatar_emotion = "neutral"
+        self.avatar_page_ready = False
         self.avatar_view = QWebEngineView(stage)
         self.avatar_view.setObjectName("giaHtmlHologram")
         self.avatar_view.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+        self.avatar_view.loadFinished.connect(self.on_avatar_loaded)
         self.avatar_view.setUrl(QUrl.fromLocalFile(
             os.path.join(os.path.dirname(os.path.abspath(__file__)), "hologram-avatar.html")
         ))
@@ -963,9 +967,9 @@ class GiaWindow(QMainWindow):
         if self.active_gia_message is not None:
             final_text = self.active_gia_message.text()
             if final_text.startswith("Gia is typing"):
-                self.active_gia_message.setText(
-                    "I'm sorry sir, I couldn't generate a response."
-                )
+                final_text = "I'm sorry sir, I couldn't generate a response."
+                self.active_gia_message.setText(final_text)
+            self.set_avatar_emotion(self.infer_avatar_emotion(final_text))
 
         self.active_gia_message = None
 
@@ -1167,8 +1171,69 @@ class GiaWindow(QMainWindow):
     # STATUS AND BUSY STATE
     # --------------------------------------------------
 
+    def on_avatar_loaded(self, success):
+        self.avatar_page_ready = bool(success)
+        if self.avatar_page_ready:
+            self.sync_avatar_state()
+
+    def sync_avatar_state(self):
+        if not getattr(self, "avatar_page_ready", False):
+            return
+        state = self.avatar_state if self.avatar_state in {
+            "idle", "listening", "thinking", "speaking"
+        } else "idle"
+        emotion = self.avatar_emotion if self.avatar_emotion in {
+            "neutral", "happy", "curious", "confused", "empathetic", "excited"
+        } else "neutral"
+        self.avatar_view.page().runJavaScript(
+            f"window.setGiaState && window.setGiaState('{state}');"
+            f"window.setGiaEmotion && window.setGiaEmotion('{emotion}');"
+        )
+
+    def set_avatar_emotion(self, emotion):
+        allowed = {"neutral", "happy", "curious", "confused", "empathetic", "excited"}
+        self.avatar_emotion = emotion if emotion in allowed else "neutral"
+        if getattr(self, "avatar_page_ready", False):
+            self.avatar_view.page().runJavaScript(
+                f"window.setGiaEmotion && window.setGiaEmotion('{self.avatar_emotion}');"
+            )
+
+    @staticmethod
+    def infer_avatar_emotion(response_text):
+        text = (response_text or "").lower()
+        if any(word in text for word in (
+            "i'm sorry", "i am sorry", "that sounds difficult", "understand how",
+            "must be frustrating", "i understand", "don't worry", "do not worry"
+        )):
+            return "empathetic"
+        if any(word in text for word in (
+            "fantastic", "amazing", "exciting", "brilliant", "let's go", "incredible"
+        )):
+            return "excited"
+        if any(word in text for word in (
+            "great", "glad", "wonderful", "excellent", "congratulations", "nice work"
+        )):
+            return "happy"
+        if any(word in text for word in (
+            "unclear", "not sure", "couldn't determine", "could not determine", "confusing"
+        )):
+            return "confused"
+        if "?" in text or any(word in text for word in (
+            "i wonder", "let's explore", "could you tell me"
+        )):
+            return "curious"
+        return "neutral"
+
     def set_status(self, status):
         normalized = status.upper()
+        self.avatar_state = {
+            "IDLE": "idle",
+            "LISTENING": "listening",
+            "TRANSCRIBING": "thinking",
+            "THINKING": "thinking",
+            "SPEAKING": "speaking",
+        }.get(normalized, "idle")
+        self.sync_avatar_state()
         if hasattr(self, "model_status_label"):
             self.model_status_label.setText(normalized)
         if hasattr(self, "right_status_label"):
