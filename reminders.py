@@ -97,7 +97,7 @@ def parse_reminder_text(text, now=None):
 
 
 def _task_name(reminder_id):
-    return r"\Gia\Reminder-" + reminder_id
+    return "GiaReminder-" + reminder_id
 
 
 def _task_xml(reminder_id, due_at):
