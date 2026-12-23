@@ -349,12 +349,16 @@ class GiaWindow(QMainWindow):
         workspace = QHBoxLayout()
         workspace.setSpacing(10)
 
-        # Left rail: Gia's original HTML hologram occupies the model space.
+        # Left rail: HTML hologram above System Overview.
         left_column = QVBoxLayout()
         left_column.setContentsMargins(0, 0, 0, 0)
-        left_column.setSpacing(0)
+        left_column.setSpacing(10)
         self.model_stage = self.create_model_stage()
-        left_column.addWidget(self.model_stage, 1)
+        self.model_stage.setMinimumHeight(330)
+        left_column.addWidget(self.model_stage, 3)
+
+        self.left_hud = self.create_left_hud()
+        left_column.addWidget(self.left_hud, 2)
 
         left_container = QWidget()
         left_container.setLayout(left_column)
@@ -364,7 +368,7 @@ class GiaWindow(QMainWindow):
         # Conversation history and composer remain in the central workspace.
         workspace.addWidget(self.create_chat_area(), 1)
 
-        # Right rail: Intelligence at the top; System Overview at the bottom.
+        # Right rail: Intelligence stays at the upper right.
         self.right_hud = self.create_right_hud()
         self.right_hud.setFixedWidth(292)
         workspace.addWidget(self.right_hud, 0)
