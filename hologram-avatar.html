@@ -276,10 +276,11 @@ function particles(g,time){ g.save(); g.globalCompositeOperation='lighter';
 
 /* ---------- Gia's live state and emotional motion controller ---------- */
 const STATE_MOTION = {
-  idle:      { wind: 1.0, breath: .0065, rate: 1.15, pulse: .95, scanSpeed: 78, scanAlpha: .09 },
-  listening:{ wind: 1.25, breath: .0035, rate: 2.0, pulse: 1.35, scanSpeed: 118, scanAlpha: .17 },
-  thinking: { wind: 1.55, breath: .0025, rate: 2.7, pulse: 1.15, scanSpeed: 190, scanAlpha: .22 },
-  speaking: { wind: 1.8, breath: .0085, rate: 4.1, pulse: 1.75, scanSpeed: 145, scanAlpha: .13 }
+  // Breathing remains visible in every state, with a distinct rhythm per activity.
+  idle:      { wind: 1.0,  breath: .0105, rate: 1.05, pulse: .90, scanSpeed: 72,  scanAlpha: .08 },
+  listening: { wind: 1.35, breath: .0080, rate: 2.15, pulse: 1.35, scanSpeed: 132, scanAlpha: .22 },
+  thinking:  { wind: 1.65, breath: .0065, rate: 3.05, pulse: 1.20, scanSpeed: 205, scanAlpha: .26 },
+  speaking:  { wind: 1.9,  breath: .0140, rate: 4.15, pulse: 1.85, scanSpeed: 158, scanAlpha: .16 }
 };
 const EMOTION_MOTION = {
   neutral:   { color: '65,190,235', glow: .10, wind: 1.0 },
@@ -373,14 +374,15 @@ function build() {
 }
 let timer; addEventListener('resize',()=>{ clearTimeout(timer); timer=setTimeout(()=>{ build(); if(still) render(2); },120); });
 build();
-if (still) render(2); else {
-  let last=0, sum=0, n=0;
-  requestAnimationFrame(function loop(t){
-    const dt=t-last; last=t;
-    if (dt<500) { sum+=dt; if (++n===45) { if (sum/n>30 && quality>.5) { quality*=.75; build(); } sum=n=0; } }
-    render(t/1000); requestAnimationFrame(loop);
-  });
-}
+// Keep the avatar's state animations alive even when the OS requests reduced motion.
+// The assistant's breathing and activity states are essential interface feedback.
+let last=0, sum=0, n=0;
+requestAnimationFrame(function loop(t){
+  const dt=t-last; last=t;
+  if (dt<500) { sum+=dt; if (++n===45) { if (sum/n>30 && quality>.5) { quality*=.75; build(); } sum=n=0; } }
+  render(t/1000);
+  requestAnimationFrame(loop);
+});
 </script>
 </body>
 </html>
