@@ -24,7 +24,7 @@
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15));
   renderer.setSize(root.clientWidth || 600, root.clientHeight || 600, false);
   renderer.setClearColor(0x00030a, 0);
-  renderer.outputColorSpace = THREE.SRGBColorSpace || THREE.sRGBEncoding;
+  renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.NoToneMapping;
   root.appendChild(renderer.domElement);
 
