@@ -3,5 +3,4 @@ sounddevice
 soundfile
 python-dotenv
 PySide6
-PySide6-WebEngine
 PyOpenGL>=3.1.7
