@@ -119,10 +119,13 @@ GiaAI/
 └── requirements.txt
 ```
 
-## Security
+## Security and data handling
 
 - Store your Gemini API key in the local `.env` file.
 - Do not upload API keys, credentials, or other secrets to GitHub.
+- Text prompts and responses are sent to Google's Gemini API for processing. Gia also keeps its own local conversation-text database; local storage does not mean requests are processed offline.
+- Voice recordings are temporarily uploaded to the Gemini Files API for transcription. Gia attempts to delete the uploaded audio file after transcription.
+- Attached images are sent to Gemini for analysis and are not copied into Gia's local memory database.
 - If a key is accidentally exposed, revoke or rotate it through the provider's console.
 
 ## Current scope and future development
