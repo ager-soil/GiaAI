@@ -292,6 +292,13 @@ const EMOTION_MOTION = {
 };
 let giaState = 'idle', giaEmotion = 'neutral', emotionToken = 0;
 let currentWind = CONFIG.wind, currentEmotionGlow = 0;
+let musicActive = false, musicEnergy = 0, musicBeatPulse = 0;
+window.setGiaMusic = function(active, level, beat) {
+  musicActive = !!active;
+  musicEnergy += (Math.max(0, Math.min(1, Number(level) || 0)) - musicEnergy) * .35;
+  if (beat) musicBeatPulse = 1;
+  if (!musicActive) { musicEnergy *= .6; musicBeatPulse = 0; }
+};
 window.setGiaState = function(next) {
   if (!Object.prototype.hasOwnProperty.call(STATE_MOTION, next)) return;
   giaState = next;
@@ -319,7 +326,9 @@ function render(time) {
   CONFIG.wind = currentWind;
   currentEmotionGlow += (feeling.glow - currentEmotionGlow) * .045;
   const breath = Math.sin(time * motion.rate) * motion.breath;
-  const pulse = .94 + (motion.pulse * .055) * Math.sin(time * motion.rate);
+  const pulse = .94 + (motion.pulse * .055) * Math.sin(time * motion.rate)
+    + (musicActive ? musicEnergy * .025 + musicBeatPulse * .035 : 0);
+  musicBeatPulse *= .88;
   const g=L.main;
   wipe(g);
   rings(g,time,false);
@@ -350,9 +359,13 @@ function render(time) {
   out.save(); out.beginPath(); out.rect(-w,CY+16,w*3,H); out.clip();
   for (const [x,rx,a] of [[612,210,.4],[490,26,.3],[560,16,.28],[665,34,.3],[745,20,.32],[330,60,.12],[880,70,.12]]) blob(out,x,CY+10,rx,150,x===612?'20,130,200':CYAN,a*pulse);
   out.restore();
-  const lean=pointer.x*5;
-  // Gentle vertical expansion creates a breathing silhouette; the amplitude changes by state.
-  out.save(); out.translate(lean,0); out.translate(CX,700); out.scale(1,1+breath); out.translate(-CX,-700);
+  const groove = musicActive ? Math.sin(time * (1.8 + musicEnergy * 2.2)) * musicEnergy * 10 : 0;
+  const beatLean = musicActive ? musicBeatPulse * 5 : 0;
+  const lean=pointer.x*5 + groove + beatLean;
+  // Music adds a restrained side-to-side sway while preserving the breathing motion.
+  out.save(); out.translate(lean,0); out.translate(CX,700);
+  if (musicActive) out.rotate(Math.sin(time * 2.1) * musicEnergy * .018 + beatLean * .001);
+  out.scale(1,1+breath); out.translate(-CX,-700);
   put(out,g);
   for (const [b,a] of [[L.b1,.17],[L.b2,.17],[L.b3,.2]]) { out.globalAlpha=a*CONFIG.glow; put(out,b); }
   out.restore();
