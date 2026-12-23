@@ -280,6 +280,8 @@ class RecordingWorker(QThread):
 # --------------------------------------------------
 
 class GiaAvatar(QOpenGLWidget):
+    """Animated, faceless glass-hologram bust rendered as real-time 3D geometry."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.state = "idle"
@@ -287,6 +289,7 @@ class GiaAvatar(QOpenGLWidget):
         self.setMinimumHeight(340)
         self.setMinimumWidth(250)
         self.setAutoFillBackground(False)
+        self.setUpdateBehavior(QOpenGLWidget.UpdateBehavior.PartialUpdate)
         self.animation_timer = QTimer(self)
         self.animation_timer.setInterval(33)
         self.animation_timer.timeout.connect(self.advance_animation)
@@ -297,172 +300,212 @@ class GiaAvatar(QOpenGLWidget):
         self.update()
 
     def advance_animation(self):
-        self.phase += 0.018 if self.state == "idle" else 0.045
+        self.phase += 0.018 if self.state == "idle" else 0.043
         self.update()
 
     def initializeGL(self):
         from OpenGL.GL import (
-            glClearColor, glEnable, glBlendFunc, glDepthFunc,
+            glClearColor, glEnable, glBlendFunc, glDepthFunc, glHint,
             GL_BLEND, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA,
-            GL_DEPTH_TEST, GL_LEQUAL
+            GL_DEPTH_TEST, GL_LEQUAL, GL_LINE_SMOOTH,
+            GL_LINE_SMOOTH_HINT, GL_NICEST
         )
-        glClearColor(0.027, 0.075, 0.085, 0.0)
+        glClearColor(0.012, 0.035, 0.043, 0.0)
         glEnable(GL_BLEND)
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
         glEnable(GL_DEPTH_TEST)
         glDepthFunc(GL_LEQUAL)
+        glEnable(GL_LINE_SMOOTH)
+        glHint(GL_LINE_SMOOTH_HINT, GL_NICEST)
 
     def resizeGL(self, width, height):
         from OpenGL.GL import glViewport
         glViewport(0, 0, max(1, width), max(1, height))
 
-    def _draw_ellipsoid(self, GL, center, radii, color, wire=True, lat_steps=24, lon_steps=48):
+    def _face_point(self, lat, lon):
         import math
-        from OpenGL.GL import (
-            glColor4f, glBegin, glEnd, glVertex3f, GL_QUAD_STRIP,
-            GL_LINE_LOOP, GL_LINE_STRIP
-        )
-        cx, cy, cz = center
-        rx, ry, rz = radii
-        if not wire:
-            glColor4f(*color)
-            for lat in range(lat_steps):
-                t0 = math.pi * lat / lat_steps
-                t1 = math.pi * (lat + 1) / lat_steps
-                glBegin(GL_QUAD_STRIP)
-                for lon in range(lon_steps + 1):
-                    p = 2 * math.pi * lon / lon_steps
-                    for t in (t0, t1):
-                        x = rx * math.sin(t) * math.cos(p)
-                        y = ry * math.cos(t)
-                        z = rz * math.sin(t) * math.sin(p)
-                        glVertex3f(cx + x, cy + y, cz + z)
-                glEnd()
-        else:
-            glColor4f(*color)
-            # Latitude contours.
-            for lat in range(2, lat_steps - 1, 3):
-                t = math.pi * lat / lat_steps
-                glBegin(GL_LINE_LOOP)
-                for lon in range(lon_steps):
-                    p = 2 * math.pi * lon / lon_steps
-                    glVertex3f(
-                        cx + rx * math.sin(t) * math.cos(p),
-                        cy + ry * math.cos(t),
-                        cz + rz * math.sin(t) * math.sin(p)
-                    )
-                glEnd()
-            # Longitude contours.
-            for lon in range(0, lon_steps, 4):
-                p = 2 * math.pi * lon / lon_steps
-                glBegin(GL_LINE_STRIP)
-                for lat in range(lat_steps + 1):
-                    t = math.pi * lat / lat_steps
-                    glVertex3f(
-                        cx + rx * math.sin(t) * math.cos(p),
-                        cy + ry * math.cos(t),
-                        cz + rz * math.sin(t) * math.sin(p)
-                    )
-                glEnd()
+        # A tapered, softly sculpted head silhouette: broad temples,
+        # narrower jaw and a smooth featureless chin.
+        y = 1.34 - 2.30 * lat / 48
+        ring = math.sin(math.pi * lat / 48)
+        jaw = 0.78 + 0.22 * max(0.0, min(1.0, (y + 0.82) / 0.95))
+        rx = 0.73 * ring * jaw
+        rz = 0.56 * ring * (0.94 + 0.06 * jaw)
+        return (rx * math.cos(lon), y, rz * math.sin(lon))
 
-    def _draw_hair_trails(self, GL):
+    def _draw_head(self, GL):
         import math
-        from OpenGL.GL import glColor4f, glBegin, glEnd, glVertex3f, GL_LINE_STRIP
+        from OpenGL.GL import glBegin, glEnd, glColor4f, glVertex3f, GL_QUAD_STRIP, GL_LINE_STRIP
+        # Translucent glass volume with a soft cyan-to-blue vertical tint.
+        for lat in range(48):
+            yblend = lat / 48
+            glBegin(GL_QUAD_STRIP)
+            for j in range(97):
+                lon = 2 * math.pi * j / 96
+                for row in (lat, lat + 1):
+                    x, y, z = self._face_point(row, lon)
+                    shade = row / 48
+                    glColor4f(0.22 + 0.10 * shade, 0.78 + 0.16 * shade,
+                              0.91 + 0.07 * shade, 0.075 + 0.035 * (1 - shade))
+                    glVertex3f(x, y, z)
+            glEnd()
+
+        # Fine latitude/longitude filaments embedded in the glass.
+        glColor4f(0.40, 0.96, 1.0, 0.42)
+        for lat in range(3, 46, 2):
+            glBegin(GL_LINE_STRIP)
+            for j in range(97):
+                p = self._face_point(lat, 2 * math.pi * j / 96)
+                glVertex3f(*p)
+            glEnd()
+        for j in range(0, 96, 4):
+            glBegin(GL_LINE_STRIP)
+            for lat in range(1, 48):
+                glVertex3f(*self._face_point(lat, 2 * math.pi * j / 96))
+            glEnd()
+
+        # A few brighter contour arcs make the silhouette read as glass.
+        for lat in (5, 8, 12, 17, 23, 29, 35, 40, 44):
+            glColor4f(0.40, 0.98, 1.0, 0.48 if lat in (8, 40) else 0.22)
+            glBegin(GL_LINE_STRIP)
+            for j in range(97):
+                glVertex3f(*self._face_point(lat, 2 * math.pi * j / 96))
+            glEnd()
+
+    def _draw_hair(self, GL):
+        import math
+        from OpenGL.GL import glBegin, glEnd, glColor4f, glVertex3f, GL_LINE_STRIP
+        # Crown sweep and long, individually animated holographic filaments.
         for side in (-1, 1):
-            for strand in range(11):
-                phase = self.phase * (0.75 + strand * 0.018) + strand * 0.47
-                drift = math.sin(phase) * (0.08 + strand * 0.009)
-                glColor4f(0.28, 0.96, 0.88, max(0.12, 0.58 - strand * 0.035))
+            for strand in range(25):
+                phase = self.phase * (0.70 + strand * 0.006) + strand * 0.29
+                offset = strand * 0.014
+                alpha = max(0.13, 0.76 - strand * 0.022)
+                glColor4f(0.20 + 0.10 * (strand % 3), 0.88 + 0.10 * (strand % 2),
+                          1.0, alpha)
                 glBegin(GL_LINE_STRIP)
-                for step in range(33):
-                    t = step / 32
-                    # Flowing cubic path from crown, around the temple,
-                    # then down and outward like fine holographic hair.
-                    x = side * (
-                        0.25 + 0.28 * t + 0.34 * t * t + drift * math.sin(t * math.pi)
-                    )
-                    y = 1.43 - 2.42 * t + 0.16 * math.sin(t * math.pi * 1.2 + phase)
-                    z = 0.08 + 0.18 * math.sin(t * math.pi) + 0.09 * math.cos(phase + t * 3)
-                    x += side * strand * 0.012
+                for step in range(49):
+                    t = step / 48
+                    # Each filament sweeps from the crown, over the temple,
+                    # and streams behind the shoulder in a loose S-curve.
+                    x = side * (0.10 + 0.28*t + 0.53*t*t + offset)
+                    y = 1.48 - 2.82*t + 0.14*math.sin(t*math.pi*2 + phase)
+                    z = 0.36 + 0.16*math.sin(t*math.pi) + 0.11*math.cos(phase + t*3.2)
+                    x += side * 0.055 * math.sin(phase + t*4.0) * t
                     glVertex3f(x, y, z)
                 glEnd()
+
+        # Swept cap strands over the crown, creating the layered hair silhouette.
+        for strand in range(19):
+            phase = self.phase * 0.16 + strand * 0.22
+            glColor4f(0.22, 0.91, 1.0, 0.20 + (strand % 4) * 0.055)
+            glBegin(GL_LINE_STRIP)
+            for step in range(41):
+                t = step / 40
+                angle = -2.55 + 2.35*t
+                x = 0.78 * math.cos(angle)
+                y = 1.12 + 0.34 * math.sin(angle) + 0.035*math.sin(phase + t*5)
+                z = 0.10 + 0.48*t + 0.04*math.sin(phase + t*3)
+                glVertex3f(x, y, z)
+            glEnd()
+
+    def _draw_shoulders_and_drape(self, GL):
+        import math
+        from OpenGL.GL import glBegin, glEnd, glColor4f, glVertex3f, GL_QUAD_STRIP, GL_LINE_STRIP
+        # Shoulder and upper torso volume, softly translucent.
+        for band in range(22):
+            v0 = band / 22
+            v1 = (band + 1) / 22
+            glBegin(GL_QUAD_STRIP)
+            for j in range(65):
+                a = 2 * math.pi * j / 64
+                for v in (v0, v1):
+                    width = 0.28 + 0.92 * v
+                    x = width * math.cos(a)
+                    y = -0.70 - 0.82 * v + 0.20 * abs(math.cos(a))
+                    z = 0.34 * math.sin(a) - 0.06
+                    glColor4f(0.16, 0.83 + 0.10*v, 0.82 + 0.16*v, 0.08)
+                    glVertex3f(x, y, z)
+            glEnd()
+
+        # Delicate diagonal glass ribbons echo the draped holographic garment.
+        for ribbon in range(9):
+            glColor4f(0.20, 0.92, 0.88, 0.25 + (ribbon % 3) * 0.08)
+            glBegin(GL_LINE_STRIP)
+            for step in range(65):
+                t = step / 64
+                x = -1.02 + 2.04*t
+                y = -0.78 - 0.48*math.sin(t*math.pi) - ribbon*0.025
+                z = 0.36 + 0.08*math.sin(t*math.pi*2 + ribbon*0.18)
+                glVertex3f(x, y, z)
+            glEnd()
+
+        # Fine mesh curves across the shoulders.
+        for row in range(1, 10):
+            glColor4f(0.32, 0.91, 0.87, 0.20)
+            glBegin(GL_LINE_STRIP)
+            for step in range(49):
+                t = step / 48
+                x = -1.12 + 2.24*t
+                y = -1.18 - row*0.025 + 0.20*math.sin(t*math.pi)
+                z = 0.25 + 0.09*math.cos(t*math.pi*2 + row*0.2)
+                glVertex3f(x, y, z)
+            glEnd()
 
     def paintGL(self):
         import math
         from OpenGL.GL import (
             glClear, GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT,
             glMatrixMode, GL_PROJECTION, GL_MODELVIEW, glLoadIdentity,
-            glFrustum, glTranslatef, glRotatef, glScalef,
-            glPopMatrix, glColor4f, glBegin, glEnd, glVertex3f,
-            GL_LINES
+            glFrustum, glTranslatef, glRotatef, glScalef, glPushMatrix, glPopMatrix,
+            glColor4f, glBegin, glEnd, glVertex3f, GL_LINES, glLineWidth
         )
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
-        width = max(1, self.width())
-        height = max(1, self.height())
-        aspect = width / height
-
+        aspect = max(1, self.width()) / max(1, self.height())
         glMatrixMode(GL_PROJECTION)
         glLoadIdentity()
         near_plane = 0.1
-        far_plane = 40.0
-        top = near_plane * math.tan(math.radians(34.0) / 2.0)
-        right = top * aspect
-        glFrustum(-right, right, -top, top, near_plane, far_plane)
+        top = near_plane * math.tan(math.radians(31.0) / 2.0)
+        glFrustum(-top*aspect, top*aspect, -top, top, near_plane, 40.0)
 
         glMatrixMode(GL_MODELVIEW)
         glLoadIdentity()
-        glTranslatef(0.0, 0.0, -6.0)
-        yaw = math.sin(self.phase * 0.22) * 3.2
-        breath = 1.0 + math.sin(self.phase * 1.2) * 0.012
+        glTranslatef(0.0, -0.02, -5.15)
+        yaw = math.sin(self.phase * 0.20) * (1.3 if self.state == "idle" else 2.4)
+        breath = 1.0 + math.sin(self.phase * 1.05) * 0.009
         glRotatef(yaw, 0.0, 1.0, 0.0)
         glScalef(breath, breath, breath)
 
-        # Shoulders, neck and featureless head form one translucent bust.
-        self._draw_ellipsoid(
-            None, (0.0, -1.28, 0.0), (1.18, 0.48, 0.48),
-            (0.20, 0.86, 0.79, 0.11), wire=False
-        )
-        self._draw_ellipsoid(
-            None, (0.0, -0.77, 0.0), (0.34, 0.72, 0.32),
-            (0.26, 0.91, 0.84, 0.12), wire=False
-        )
-        self._draw_ellipsoid(
-            None, (0.0, 0.43, 0.0), (0.70, 1.02, 0.57),
-            (0.30, 0.97, 0.88, 0.10), wire=False,
-            lat_steps=34, lon_steps=64
-        )
-
-        # Delicate 3D mesh contours across the glass-like sculpture.
-        self._draw_ellipsoid(
-            None, (0.0, 0.43, 0.0), (0.704, 1.024, 0.574),
-            (0.42, 1.0, 0.91, 0.58), wire=True,
-            lat_steps=34, lon_steps=64
-        )
-        self._draw_ellipsoid(
-            None, (0.0, -1.28, 0.0), (1.185, 0.485, 0.485),
-            (0.24, 0.84, 0.79, 0.32), wire=True,
-            lat_steps=18, lon_steps=48
-        )
-
-        # Crown halo and long animated filament hair.
-        self._draw_ellipsoid(
-            None, (0.0, 0.65, -0.02), (0.76, 1.06, 0.62),
-            (0.22, 0.79, 0.79, 0.12), wire=True,
-            lat_steps=25, lon_steps=48
-        )
-        self._draw_hair_trails(None)
-
-        # A few floating motes around the sculpture, no labels or HUD.
-        glColor4f(0.63, 1.0, 0.94, 0.7)
+        # Soft halo rings behind the sculpture.
+        glColor4f(0.12, 0.82, 0.82, 0.16)
+        glLineWidth(1.2)
         glBegin(GL_LINES)
-        for i in range(9):
-            angle = self.phase * 0.35 + i * (math.pi * 2 / 9)
-            x = math.cos(angle) * (1.03 + (i % 3) * 0.08)
-            y = -0.72 + ((self.phase * 0.12 + i * 0.31) % 2.25)
-            z = math.sin(angle) * 0.62
-            glVertex3f(x - 0.012, y, z)
-            glVertex3f(x + 0.012, y, z)
+        for i in range(48):
+            a = i * math.pi * 2 / 48
+            x, y = math.cos(a)*1.17, math.sin(a)*1.17
+            glVertex3f(x, y, -0.58)
+            glVertex3f(x*1.018, y*1.018, -0.58)
         glEnd()
+
+        glPushMatrix()
+        self._draw_shoulders_and_drape(None)
+        self._draw_head(None)
+        self._draw_hair(None)
+        glPopMatrix()
+
+        # Drifting light motes around the hair and shoulders.
+        for i in range(24):
+            a = self.phase*0.18 + i*math.pi*2/24
+            x = math.cos(a) * (1.02 + (i % 4)*0.10)
+            y = -1.05 + ((self.phase*0.10 + i*0.17) % 2.85)
+            z = 0.50 + math.sin(a)*0.24
+            alpha = 0.25 + 0.35*(0.5 + 0.5*math.sin(self.phase + i))
+            glColor4f(0.30, 1.0, 0.88, alpha)
+            glBegin(GL_LINES)
+            glVertex3f(x-0.012, y, z)
+            glVertex3f(x+0.012, y, z)
+            glEnd()
+        glLineWidth(1.0)
 
 
 # MAIN WINDOW
