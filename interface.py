@@ -117,51 +117,42 @@ class MusicMonitorWorker(QThread):
             # SoundCard exposes speaker loopback as a virtual microphone.
             # This is system playback capture, not the physical microphone.
             loopback = sc.get_microphone(speaker.name, include_loopback=True)
-            baseline = 0.004
-            active_blocks = 0
-            quiet_blocks = 0
+            noise_floor = 0.0012
+            active_seconds = 0.0
+            quiet_seconds = 0.0
             was_active = False
-            previous_peak = 0.0
+            envelope = 0.0
+            previous_envelope = 0.0
             last_beat = 0.0
-
-            with loopback.recorder(samplerate=22050) as recorder:
+            with loopback.recorder(samplerate=22050, blocksize=2048) as recorder:
                 while not self._stop_event.is_set():
                     audio = recorder.record(numframes=2048)
                     if audio is None or not len(audio):
                         continue
-
                     level = float(np.sqrt(np.mean(np.square(audio))))
-                    baseline = baseline * 0.985 + level * 0.015
-                    threshold = max(0.008, baseline * 1.75)
-
-                    if level > threshold:
-                        active_blocks += 1
-                        quiet_blocks = 0
-                    else:
-                        quiet_blocks += 1
-                        active_blocks = max(0, active_blocks - 1)
-
-                    if not was_active and active_blocks >= 3:
-                        was_active = True
-                    elif was_active and quiet_blocks >= 14:
-                        was_active = False
-                        active_blocks = 0
-
+                    envelope += (level - envelope) * (0.42 if level > envelope else 0.16)
                     now = time.monotonic()
-                    beat = (
-                        was_active
-                        and level > max(threshold * 1.35, previous_peak * 1.18)
-                        and now - last_beat > 0.24
-                    )
+                    if not was_active:
+                        noise_floor = min(0.012, noise_floor * 0.995 + level * 0.005)
+                    threshold = max(0.0018, noise_floor * 2.6)
+                    if envelope > threshold:
+                        active_seconds += 2048 / 22050
+                        quiet_seconds = 0.0
+                    else:
+                        quiet_seconds += 2048 / 22050
+                        active_seconds = max(0.0, active_seconds - 0.05)
+                    if not was_active and active_seconds >= 0.38:
+                        was_active = True
+                    elif was_active and quiet_seconds >= 1.8:
+                        was_active = False
+                        active_seconds = 0.0
+                    rise = envelope - previous_envelope
+                    beat = (was_active and rise > max(0.0012, envelope * 0.22)
+                            and now - last_beat > 0.28)
                     if beat:
                         last_beat = now
-                    previous_peak = max(level, previous_peak * 0.88)
-
-                    self.music_update.emit(
-                        was_active,
-                        min(1.0, level * 18.0),
-                        beat
-                    )
+                    previous_envelope = envelope
+                    self.music_update.emit(was_active, min(1.0, envelope * 22.0), beat)
 
         except Exception as error:
             if not self._stop_event.is_set():
@@ -463,32 +454,20 @@ class GiaWindow(QMainWindow):
         main_layout.addWidget(self.create_header())
 
         workspace = QHBoxLayout()
-        workspace.setSpacing(10)
-
-        # Left rail: HTML hologram above System Overview.
+        workspace.setSpacing(12)
         left_column = QVBoxLayout()
         left_column.setContentsMargins(0, 0, 0, 0)
         left_column.setSpacing(10)
         self.model_stage = self.create_model_stage()
-        self.model_stage.setMinimumHeight(330)
+        self.model_stage.setMinimumHeight(410)
         left_column.addWidget(self.model_stage, 3)
-
         self.left_hud = self.create_left_hud()
         left_column.addWidget(self.left_hud, 2)
-
         left_container = QWidget()
         left_container.setLayout(left_column)
-        left_container.setFixedWidth(310)
-        workspace.addWidget(left_container, 0)
-
-        # Conversation history and composer remain in the central workspace.
-        workspace.addWidget(self.create_chat_area(), 1)
-
-        # Right rail: Intelligence stays at the upper right.
-        self.right_hud = self.create_right_hud()
-        self.right_hud.setFixedWidth(292)
-        workspace.addWidget(self.right_hud, 0)
-
+        workspace.addWidget(left_container, 5)
+        self.chat_area = self.create_chat_area()
+        workspace.addWidget(self.chat_area, 6)
         main_layout.addLayout(workspace, 1)
 
     # --------------------------------------------------
@@ -581,175 +560,81 @@ class GiaWindow(QMainWindow):
 
     def create_left_hud(self):
         panel, layout = self.create_hud_panel(
-            "SYSTEM OVERVIEW", "GIA DESKTOP / COMMAND DECK"
+            "SYSTEM OVERVIEW  /  PERSONAL SPACE",
+            "YOUR DESKTOP · QUICK ACCESS · LIVE SESSION"
         )
         self.left_activity_label = QLabel("Standing by")
         self.left_activity_label.setWordWrap(True)
         self.left_activity_label.setFont(QFont("Segoe UI", 9))
-        self.left_activity_label.setStyleSheet(
-            f"color: {COLORS['text']}; border: none;"
-        )
-
-        layout.addWidget(self.create_hud_card(
-            "Runtime", "Desktop assistant session", "INITIALIZED"
-        ))
-        activity_card = self.create_hud_card(
-            "Current activity", "Waiting for your next instruction"
-        )
-        activity_card.layout().addWidget(self.left_activity_label)
-        layout.addWidget(activity_card)
-        layout.addWidget(self.create_hud_card(
-            "Workspace", "My Day · Reminders · Quick Notes · Files"
-        ))
-        layout.addWidget(self.create_hud_card(
-            "Interaction", "Text, image input and push-to-talk"
-        ))
+        self.left_activity_label.setStyleSheet(f"color: {COLORS['text']}; border: none;")
+        activity = self.create_hud_card("Current activity", "Gia is ready for your next instruction")
+        activity.layout().addWidget(self.left_activity_label)
+        layout.addWidget(activity)
+        actions = QGridLayout()
+        actions.setContentsMargins(0, 2, 0, 0)
+        actions.setHorizontalSpacing(7)
+        actions.setVerticalSpacing(7)
+        entries = [
+            ("Reminders", "calendar", self.show_reminders_dialog),
+            ("Memory", "folder", self.show_memory_dialog),
+            ("Quick Notes", "events", lambda: self.show_workspace_notice("Quick Notes")),
+            ("Files", "folder", lambda: self.show_workspace_notice("Files")),
+        ]
+        for index, (label, icon_name, callback) in enumerate(entries):
+            button = QToolButton()
+            button.setText(label)
+            button.setIcon(material_icon(icon_name, "#83EBD8", 18))
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setMinimumHeight(42)
+            button.setStyleSheet("""
+                QToolButton { color:#D8F1EE; background:#122B35; border:1px solid #28505B;
+                    border-radius:10px; padding:7px 9px; text-align:left; font-size:9pt; font-weight:600; }
+                QToolButton:hover { color:#8AF5DF; background:#193A43; border:1px solid #4B9C98; }
+            """)
+            button.clicked.connect(callback)
+            actions.addWidget(button, index // 2, index % 2)
+        layout.addLayout(actions)
+        layout.addWidget(self.create_hud_card("Session", "Text · Voice · Image · Music awareness", "LOCAL DESKTOP"))
         layout.addStretch()
-        footer = QLabel("LOCAL INTERFACE  /  READY")
-        footer.setFont(QFont("Segoe UI", 7, QFont.Weight.DemiBold))
-        footer.setStyleSheet(
-            f"color: {COLORS['muted']}; letter-spacing: 1px; border: none;"
-        )
-        layout.addWidget(footer)
         return panel
 
     def create_intelligence_panel(self):
-        panel, layout = self.create_hud_panel(
-            "INTELLIGENCE", "VOICE / MEMORY / CONNECTIVITY"
-        )
-
-        self.right_status_label = QLabel("IDLE")
-        self.right_status_label.setFont(QFont("Segoe UI", 11, QFont.Weight.Bold))
-        self.right_status_label.setStyleSheet(
-            f"color: {COLORS['forest']}; border: none;"
-        )
-        status_card = self.create_hud_card(
-            "Gia status", "Current assistant activity"
-        )
-        status_card.layout().addWidget(self.right_status_label)
-        layout.addWidget(status_card)
-
-        layout.addWidget(self.create_hud_card(
-            "Intelligence", "Gemini cloud model", "ON-DEMAND"
-        ))
-        layout.addWidget(self.create_hud_card(
-            "Voice system", "Speech input and spoken responses", "READY"
-        ))
-        music_card = self.create_hud_card(
-            "Music awareness", "Listening to system audio output", "SCANNING"
-        )
-        self.music_status_label = QLabel("WAITING FOR MUSIC")
-        self.music_status_label.setFont(QFont("Segoe UI", 8, QFont.Weight.DemiBold))
-        self.music_status_label.setStyleSheet(
-            "color: #78EBD5; border: none;"
-        )
-        music_card.layout().addWidget(self.music_status_label)
-        layout.addWidget(music_card)
-        layout.addWidget(self.create_hud_card(
-            "Memory", "Conversation history stored on this device", "LOCAL"
-        ))
-        layout.addStretch()
+        # Compatibility stub; the Intelligence rail is no longer displayed.
+        panel, layout = self.create_hud_panel("GIA STATUS", "LIVE ACTIVITY")
+        layout.addWidget(self.create_hud_card("Assistant", "Ready"))
         return panel
 
     def create_right_hud(self):
-        # A scrollable right rail keeps the top and bottom panels accessible
-        # on shorter displays without squeezing the conversation composer.
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
-
-        container = QWidget()
-        container_layout = QVBoxLayout(container)
-        container_layout.setContentsMargins(0, 0, 0, 0)
-        container_layout.setSpacing(10)
-
-        self.intelligence_panel = self.create_intelligence_panel()
-        container_layout.addWidget(self.intelligence_panel, 0)
-
-        resources, resource_layout = self.create_hud_panel(
-            "PERSONAL WORKSPACE", "QUICK ACCESS / DAILY FLOW"
-        )
-        resource_layout.setSpacing(7)
-        resource_grid = QGridLayout()
-        resource_grid.setContentsMargins(0, 2, 0, 0)
-        resource_grid.setHorizontalSpacing(7)
-        resource_grid.setVerticalSpacing(7)
-        button = QToolButton()
-        button.setText("Reminders")
-        button.setIcon(material_icon("calendar", "#83EBD8", 19))
-        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        button.setCursor(Qt.CursorShape.PointingHandCursor)
-        button.setMinimumHeight(44)
-        button.setStyleSheet("""
-            QToolButton {
-                color: #D8F1EE;
-                background: #122B35;
-                border: 1px solid #28505B;
-                border-radius: 10px;
-                padding: 8px 10px;
-                text-align: left;
-                font-size: 9pt;
-                font-weight: 600;
-            }
-            QToolButton:hover {
-                color: #8AF5DF;
-                background: #193A43;
-                border: 1px solid #4B9C98;
-            }
-        """)
-        button.clicked.connect(self.show_reminders_dialog)
-        resource_grid.addWidget(button, 0, 0, 1, 2)
-        resource_layout.addLayout(resource_grid)
-        resource_layout.addStretch()
-        container_layout.addWidget(resources, 0)
-
-        container_layout.addStretch()
-        scroll.setWidget(container)
-        return scroll
+        return QWidget()
 
     def create_model_stage(self):
         stage = QFrame()
         stage.setObjectName("modelStage")
-        stage.setMinimumHeight(225)
-        stage.setStyleSheet(f"""
-            QFrame#modelStage {{
-                background: qlineargradient(
-                    x1:0, y1:0, x2:1, y2:1,
-                    stop:0 #08141C, stop:0.55 #0A1921, stop:1 #071117
-                );
-                border: 1px solid #34717B;
-                border-radius: 22px;
-            }}
+        stage.setMinimumHeight(410)
+        stage.setStyleSheet("""
+            QFrame#modelStage { background:qlineargradient(x1:0,y1:0,x2:1,y2:1,
+                stop:0 #08141C,stop:0.55 #0A1921,stop:1 #071117);
+                border:1px solid #34717B;border-radius:22px; }
         """)
         layout = QVBoxLayout(stage)
-        layout.setContentsMargins(12, 11, 12, 11)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(8)
         glow = QGraphicsDropShadowEffect(stage)
-        glow.setBlurRadius(30)
-        glow.setOffset(0, 0)
+        glow.setBlurRadius(30); glow.setOffset(0, 0)
         glow.setColor(QColor(44, 220, 197, 48))
         stage.setGraphicsEffect(glow)
-        layout.setSpacing(7)
-
-        top_row = QHBoxLayout()
-        model_title = QLabel("GIA CORE")
-        model_title.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
-        model_title.setStyleSheet(
-            "color: #7DE9D3; letter-spacing: 2px; border: none;"
-        )
-        top_row.addWidget(model_title)
-        top_row.addStretch()
+        top = QHBoxLayout()
+        title = QLabel("GIA CORE")
+        title.setFont(QFont("Segoe UI", 10, QFont.Weight.Bold))
+        title.setStyleSheet("color:#7DE9D3;letter-spacing:2px;border:none;")
+        top.addWidget(title); top.addStretch()
         self.model_status_label = QLabel("IDLE")
-        self.model_status_label.setFont(
-            QFont("Segoe UI", 8, QFont.Weight.Bold)
-        )
-        self.model_status_label.setStyleSheet(
-            "color: #8CA9B2; border: none; letter-spacing: 1px;"
-        )
-        top_row.addWidget(self.model_status_label)
-        layout.addLayout(top_row)
-
+        self.model_status_label.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
+        self.model_status_label.setStyleSheet("color:#8CA9B2;border:none;letter-spacing:1px;")
+        top.addWidget(self.model_status_label)
+        layout.addLayout(top)
+        core_body = QHBoxLayout()
         self.avatar_state = "idle"
         self.avatar_emotion = "neutral"
         self.avatar_page_ready = False
@@ -760,8 +645,97 @@ class GiaWindow(QMainWindow):
         self.avatar_view.setUrl(QUrl.fromLocalFile(
             os.path.join(os.path.dirname(os.path.abspath(__file__)), "hologram-avatar.html")
         ))
-        layout.addWidget(self.avatar_view, 1)
+        core_body.addWidget(self.avatar_view, 5)
+        controls = QVBoxLayout()
+        controls.setSpacing(7)
+        hint = QLabel("CHARACTER CONTROLS")
+        hint.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
+        hint.setStyleSheet("color:#8CA9B2;letter-spacing:1px;border:none;")
+        controls.addWidget(hint)
+        for label, callback in (
+            ("Character profile", self.show_character_dialog),
+            ("Memory", self.show_memory_dialog),
+            ("Personality", self.edit_personality),
+        ):
+            button = QPushButton(label)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setMinimumHeight(40)
+            button.setStyleSheet("""
+                QPushButton { color:#DDF8F2;background:#122B35;border:1px solid #28505B;
+                    border-radius:10px;padding:8px 10px;text-align:left;font-weight:600; }
+                QPushButton:hover { color:#8AF5DF;background:#193A43;border-color:#4B9C98; }
+            """)
+            button.clicked.connect(callback)
+            controls.addWidget(button)
+        controls.addStretch()
+        self.core_emotion_label = QLabel("MOOD  ·  NEUTRAL")
+        self.core_emotion_label.setStyleSheet("color:#78EBD5;border:none;font-size:8pt;")
+        controls.addWidget(self.core_emotion_label)
+        core_body.addLayout(controls, 2)
+        layout.addLayout(core_body, 1)
         return stage
+
+    def show_character_dialog(self):
+        QMessageBox.information(
+            self, "Gia · Character Profile",
+            "GIA\n\nYour personal desktop assistant.\nVoice: Sulafat\n"
+            "Style: warm, expressive, playful Indian assistant\n"
+            "Live presence: breathing, listening, thinking, speaking and music-reactive motion."
+        )
+
+    def show_memory_dialog(self):
+        try:
+            from Gia import get_memory_messages, clear_memory_messages
+            messages = get_memory_messages(limit=500)
+        except Exception as error:
+            QMessageBox.warning(self, "Gia Memory", f"Could not read local memory:\n{error}")
+            return
+        preview = "\n\n".join(
+            f"{'YOU' if item['role'] == 'user' else 'GIA'}: {item['content'][:500]}"
+            for item in messages[-12:]
+        ) or "No saved conversation messages yet."
+        box = QMessageBox(self)
+        box.setWindowTitle("Gia · Local Memory")
+        box.setText(f"{len(messages)} saved messages on this device.")
+        box.setInformativeText(preview)
+        clear_button = box.addButton("Clear all memory", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Close)
+        box.exec()
+        if box.clickedButton() is clear_button:
+            confirm = QMessageBox.question(
+                self, "Clear Gia Memory",
+                "Permanently delete all locally saved conversation messages?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+            )
+            if confirm == QMessageBox.StandardButton.Yes:
+                clear_memory_messages()
+                self.clear_chat()
+
+    def edit_personality(self):
+        try:
+            from Gia import get_personality_text, set_personality_text
+            current = get_personality_text()
+        except Exception as error:
+            QMessageBox.warning(self, "Personality", f"Could not load settings:\n{error}")
+            return
+        value, accepted = QInputDialog.getMultiLineText(
+            self, "Gia · Personality",
+            "Edit Gia's personality instructions. Focus on tone and behaviour:",
+            current
+        )
+        if not accepted:
+            return
+        if not value.strip():
+            QMessageBox.warning(self, "Personality", "Personality instructions cannot be empty.")
+            return
+        try:
+            set_personality_text(value.strip())
+            QMessageBox.information(
+                self, "Personality updated",
+                "Saved locally. Your changes apply to the next AI response."
+            )
+        except Exception as error:
+            QMessageBox.warning(self, "Personality", f"Could not save settings:\n{error}")
 
     def show_workspace_notice(self, section):
         QMessageBox.information(
@@ -1313,6 +1287,8 @@ class GiaWindow(QMainWindow):
     def set_avatar_emotion(self, emotion):
         allowed = {"neutral", "happy", "curious", "confused", "empathetic", "excited"}
         self.avatar_emotion = emotion if emotion in allowed else "neutral"
+        if hasattr(self, "core_emotion_label"):
+            self.core_emotion_label.setText("MOOD  ·  " + self.avatar_emotion.upper())
         if getattr(self, "avatar_page_ready", False):
             self.avatar_view.page().runJavaScript(
                 f"window.setGiaEmotion && window.setGiaEmotion('{self.avatar_emotion}');"
@@ -1345,20 +1321,14 @@ class GiaWindow(QMainWindow):
         return "neutral"
 
     def on_music_monitor_unavailable(self, reason):
-        if hasattr(self, "music_status_label"):
-            self.music_status_label.setText("LOOPBACK UNAVAILABLE")
-            self.music_status_label.setToolTip(reason)
+        if hasattr(self, "left_activity_label"):
+            self.left_activity_label.setToolTip("Music awareness unavailable: " + reason)
 
     def on_music_update(self, active, level, beat):
-        # Do not mistake Gia's own spoken replies or vibe remarks for music.
-        if (
-            self.is_worker_running()
-            or self.is_recording
-            or (
-                self.vibe_comment_worker is not None
-                and self.vibe_comment_worker.isRunning()
-            )
-        ):
+        # Keep detection flowing; ignore output generated by Gia herself.
+        if self.avatar_state == "speaking" or self.is_recording:
+            return
+        if self.vibe_comment_worker is not None and self.vibe_comment_worker.isRunning():
             return
         self.music_level = level
         if active != self.music_active:
@@ -1366,14 +1336,10 @@ class GiaWindow(QMainWindow):
             if active:
                 self.music_started_at = time.monotonic()
                 self.last_vibe_comment_at = self.music_started_at - 90
-                if hasattr(self, "music_status_label"):
-                    self.music_status_label.setText("VIBE MODE ACTIVE")
                 if hasattr(self, "left_activity_label") and not self.is_worker_running():
                     self.left_activity_label.setText("Vibing with your music")
             else:
                 self.music_started_at = None
-                if hasattr(self, "music_status_label"):
-                    self.music_status_label.setText("WAITING FOR MUSIC")
                 if hasattr(self, "left_activity_label") and not self.is_worker_running():
                     self.left_activity_label.setText("Waiting for your next instruction")
 
@@ -1426,8 +1392,6 @@ class GiaWindow(QMainWindow):
         self.sync_avatar_state()
         if hasattr(self, "model_status_label"):
             self.model_status_label.setText(normalized)
-        if hasattr(self, "right_status_label"):
-            self.right_status_label.setText(normalized)
         if hasattr(self, "left_activity_label"):
             activity = {
                 "IDLE": "Waiting for your next instruction",
