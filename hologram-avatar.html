@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Gia — Particle Hologram</title>
+  <style>
+    :root { color-scheme: dark; background: transparent; }
+    * { box-sizing: border-box; }
+    html, body {
+      width: 100%; height: 100%; margin: 0; overflow: hidden;
+      background: transparent;
+    }
+    #avatar-root {
+      position: relative; width: 100%; height: 100%; min-width: 1px; min-height: 1px;
+      overflow: hidden; background: transparent;
+    }
+    #avatar-root canvas {
+      display: block; width: 100%; height: 100%; outline: none;
+    }
+    #avatar-fallback {
+      position: absolute; inset: 0; display: grid; place-items: center;
+      padding: 1.5rem; color: #9bdce8; background: rgba(0, 8, 16, .82);
+      font: 500 13px/1.5 "Segoe UI", sans-serif; text-align: center;
+    }
+    #avatar-fallback[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main id="avatar-root" aria-label="Gia animated particle hologram">
+    <div id="avatar-fallback" hidden>Gia's hologram could not start. Check WebGL support and the local avatar files.</div>
+  </main>
+  <script src="vendor/three.min.js"></script>
+  <script src="avatar/gia-three.js"></script>
+</body>
+</html>
