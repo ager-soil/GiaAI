@@ -22,7 +22,7 @@ const CONFIG = {
 };
 const W = 1200, H = 1312;                       // drawing space
 const view = document.getElementById('avatar'), out = view.getContext('2d');
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const still = false; // Gia's live state feedback remains animated.
 
 /* ---------- helpers ---------- */
 let seed = 7;
@@ -309,7 +309,7 @@ window.setGiaEmotion = function(next) {
   const token = ++emotionToken;
   if (next !== 'neutral') setTimeout(() => {
     if (token === emotionToken) giaEmotion = 'neutral';
-  }, 5600);
+  }, 9000);
 };
 
 /* ---------- frame ---------- */
@@ -326,9 +326,9 @@ function drawMusicVisualizer(g, time) {
   const bars = 18, width = 11, gap = 9, startX = 640 - (bars * (width + gap) - gap) / 2;
   for (let i = 0; i < bars; i++) {
     const wave = .25 + .75 * Math.abs(Math.sin(time * (3.2 + musicEnergy * 3) + i * .62));
-    const height = 3 + musicEnergy * wave * (10 + musicBeatPulse * 17);
+    const height = 3 + musicEnergy * wave * (15 + musicBeatPulse * 24);
     const x = startX + i * (width + gap);
-    const y = 1250 - height;
+    const y = 1210 - height;
     g.fillStyle = `rgba(90,245,205,${.24 + musicEnergy * .42})`;
     g.shadowColor = 'rgba(60,255,210,.75)';
     g.shadowBlur = 9;
@@ -343,7 +343,7 @@ function render(time) {
   currentWind += (motion.wind * feeling.wind - currentWind) * .035;
   CONFIG.wind = currentWind;
   currentEmotionGlow += (feeling.glow - currentEmotionGlow) * .045;
-  const breath = Math.sin(time * motion.rate) * motion.breath;
+  const breath = Math.sin(time * motion.rate) * motion.breath * 1.7;
   const pulse = .94 + (motion.pulse * .055) * Math.sin(time * motion.rate)
     + (musicActive ? musicEnergy * .025 + musicBeatPulse * .035 : 0);
   musicBeatPulse *= .88;
@@ -372,19 +372,19 @@ function render(time) {
   out.setTransform(k,0,0,k,ox,oy); out.globalCompositeOperation='lighter'; out.imageSmoothingQuality='high';
   blob(out,620,700,760,760,'0,40,85',.16); blob(out,CX,1240,900,130,'0,90,150',.45); blob(out,205,1262,90,45,TEAL,.35); blob(out,985,1258,110,40,GREEN,.3);
   // A soft halo carries Gia's non-verbal emotional expression without adding facial features.
-  blob(out,650,405,250,300,feeling.color,currentEmotionGlow*(.65+.35*Math.sin(time*motion.rate)));
+  blob(out,650,405,285,335,feeling.color,currentEmotionGlow*(.55+.45*Math.sin(time*motion.rate)));\n  blob(out,650,575,210,260,feeling.color,currentEmotionGlow*.16);
   // floor reflection
   out.save(); out.beginPath(); out.rect(-w,CY+16,w*3,H); out.clip();
   for (const [x,rx,a] of [[612,210,.4],[490,26,.3],[560,16,.28],[665,34,.3],[745,20,.32],[330,60,.12],[880,70,.12]]) blob(out,x,CY+10,rx,150,x===612?'20,130,200':CYAN,a*pulse);
   out.restore();
-  const groove = musicActive ? Math.sin(time * (1.8 + musicEnergy * 2.2)) * musicEnergy * 18 : 0;
+  const groove = musicActive ? Math.sin(time * (1.8 + musicEnergy * 2.2)) * musicEnergy * 27 : Math.sin(time * .42) * 2.2;
   const beatLean = musicActive ? musicBeatPulse * 9 : 0;
   const lean=pointer.x*5 + groove + beatLean;
   const danceBob = musicActive
-    ? Math.sin(time * 3.6) * musicEnergy * 7 - musicBeatPulse * 4 : 0;
+    ? Math.sin(time * 3.6) * musicEnergy * 12 - musicBeatPulse * 7 : Math.sin(time * 1.05) * 2.5;
   // Music adds a fuller rhythmic sway and bounce while preserving breathing.
   out.save(); out.translate(lean,danceBob); out.translate(CX,700);
-  if (musicActive) out.rotate(Math.sin(time * 2.1) * musicEnergy * .035 + beatLean * .001);
+  out.rotate(musicActive ? Math.sin(time * 2.1) * musicEnergy * .05 + beatLean * .0015 : Math.sin(time * .7) * .004);
   out.scale(1,1+breath); out.translate(-CX,-700);
   put(out,g);
   for (const [b,a] of [[L.b1,.17],[L.b2,.17],[L.b3,.2]]) { out.globalAlpha=a*CONFIG.glow; put(out,b); }
