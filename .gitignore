@@ -15,3 +15,7 @@ venv/
 .vscode/
 .DS_Store
 Thumbs.db
+# Local Gia memory database (never commit personal conversations)
+*.sqlite3
+*.sqlite3-*
+*.db
