@@ -6,37 +6,37 @@ if(!THREE||!root){if(fallback)fallback.hidden=false;return;}
 let renderer;
 try{renderer=new THREE.WebGLRenderer({alpha:true,antialias:false,powerPreference:"low-power",stencil:false,depth:true});}
 catch(e){if(fallback)fallback.hidden=false;console.error("Gia WebGL unavailable",e);return;}
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.1));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.0));
 renderer.setSize(root.clientWidth||600,root.clientHeight||600,false);
 renderer.setClearColor(0x00030a,0);renderer.outputEncoding=THREE.sRGBEncoding;root.appendChild(renderer.domElement);
-const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(34,1,.1,40);camera.position.set(0,.05,9.6);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(34,1,.1,40);camera.position.set(0,.05,11.2);
 const cyan=0x36dfff,ice=0xb9f7ff,teal=0x20f0c0,blue=0x1689e8,green=0x45ff9a;
 const character=new THREE.Group();scene.add(character);
 const bodyGroup=new THREE.Group(),headGroup=new THREE.Group(),hairGroup=new THREE.Group();
-character.add(bodyGroup,headGroup,hairGroup);headGroup.position.set(0,1.12,.12);hairGroup.position.set(0,1.12,.02);
+character.add(bodyGroup,headGroup);headGroup.add(hairGroup);headGroup.position.set(0,1.12,.12);hairGroup.position.set(0,0,-.12);
 function rng(seed){let x=seed>>>0;return()=>((x=(x*1664525+1013904223)>>>0)/4294967296);}
 function points(pos,col,size,opacity){const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));if(col)g.setAttribute("color",new THREE.Float32BufferAttribute(col,3));const m=new THREE.PointsMaterial({size,vertexColors:!!col,color:0x65eaff,transparent:true,opacity,blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true});return {object:new THREE.Points(g,m),geometry:g,material:m};}
 function ellipsoid(parent,n,rx,ry,rz,cx,cy,cz,seed,a,b,size,volume){const r=rng(seed),p=[],v=[],ca=new THREE.Color(a),cb=new THREE.Color(b);for(let i=0;i<n;i++){const z=r()*2-1,t=r()*Math.PI*2,q=Math.sqrt(1-z*z),rad=volume?Math.cbrt(r()):.92+r()*.08;p.push(cx+Math.cos(t)*q*rx*rad,cy+Math.sin(t)*q*ry*rad,cz+z*rz*rad);const c=ca.clone().lerp(cb,r()*.65);v.push(c.r,c.g,c.b);}const cloud=points(p,v,size,.8);parent.add(cloud.object);return cloud;}
 function curve(parent,coords,n,radius,seed,a,b,size){const r=rng(seed),curve=new THREE.CatmullRomCurve3(coords.map(p=>new THREE.Vector3(...p))),p=[],v=[],ca=new THREE.Color(a),cb=new THREE.Color(b);for(let i=0;i<n;i++){const t=r(),q=curve.getPoint(t),ang=r()*Math.PI*2,rad=(r()-.5)*radius;p.push(q.x+Math.cos(ang)*rad,q.y+Math.sin(ang)*rad,q.z+(r()-.5)*radius);const c=ca.clone().lerp(cb,r()*.6);v.push(c.r,c.g,c.b);}const cloud=points(p,v,size,.84);parent.add(cloud.object);return cloud.object;}
 // Particle bust, shoulders and neck — no solid meshes.
-ellipsoid(bodyGroup,2600,1.02,1.48,.43,0,-1.72,0,1001,0x0c7397,0x37e9d8,.018,true);
-ellipsoid(bodyGroup,1250,1.24,.42,.39,0,-.91,.02,1002,0x168fd0,0x5affd1,.019,true);
-ellipsoid(bodyGroup,520,.25,.48,.25,0,-.19,.08,1003,0x27b9dc,0x8af5ff,.016,true);
+ellipsoid(bodyGroup,3200,1.02,1.48,.43,0,-1.72,0,1001,0x0c7397,0x37e9d8,.017,false);
+ellipsoid(bodyGroup,1500,1.24,.42,.39,0,-.91,.02,1002,0x168fd0,0x5affd1,.017,false);
+ellipsoid(bodyGroup,700,.25,.48,.25,0,-.19,.08,1003,0x27b9dc,0x8af5ff,.016,false);
 curve(bodyGroup,[[-1.15,-1.02,.12],[-1.08,-1.62,.14],[-.82,-2.25,.16],[0,-3,.18],[.82,-2.25,.16],[1.15,-1.02,.12]],520,.025,1004,cyan,teal,.02);
 curve(bodyGroup,[[-1,-1.25,.18],[-.5,-1.12,.2],[0,-1.25,.22],[.58,-1.48,.2],[1,-1.55,.16]],260,.02,1005,green,cyan,.016);
 // Face silhouette sampled as a curved 3D particle field.
 const outline=[[.277,.78],[.027,.745],[-.164,.391],[-.382,.064],[-.55,-.177],[-.514,-.436],[-.3,-.636],[-.1,-.741],[.082,-.786],[.236,-.714],[.377,-.518],[.473,-.273],[.532,.005],[.555,.345],[.491,.627]];
 function inside(x,y){let ok=false;for(let i=0,j=outline.length-1;i<outline.length;j=i++){const a=outline[i],b=outline[j];if(((a[1]>y)!==(b[1]>y))&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])ok=!ok;}return ok;}
 const fr=rng(0x51a7c3),fp=[],fc=[],fcol=new THREE.Color();let tries=0;
-while(fp.length/3<6800&&tries<200000){tries++;const x=-.57+fr()*1.14,y=-.82+fr()*1.78;if(!inside(x,y))continue;const z=.34+.15*Math.sqrt(Math.max(0,1-(x/.68)**2))*Math.sqrt(Math.max(0,1-(y/1.02)**2));fp.push(x+(fr()-.5)*.012,y+(fr()-.5)*.012,z+(fr()-.5)*.025);fcol.setHSL(y>.35?.53:(fr()>.8?.44:.52),.9,.54+fr()*.22);fc.push(fcol.r,fcol.g,fcol.b);}
+while(fp.length/3<6800&&tries<200000){tries++;const x=-.57+fr()*1.14,y=-.82+fr()*1.78;if(!inside(x,y))continue;const base=.33+.13*Math.sqrt(Math.max(0,1-(x/.68)**2))*Math.sqrt(Math.max(0,1-(y/1.02)**2));const cheeks=.055*Math.exp(-(((Math.abs(x)-.29)/.16)**2)-(((y+.17)/.23)**2));const nose=.13*Math.exp(-((x/.095)**2)-(((y+.08)/.31)**2));const sockets=-.045*Math.exp(-(((Math.abs(x)-.28)/.13)**2)-(((y-.12)/.105)**2));const z=base+cheeks+nose+sockets;fp.push(x+(fr()-.5)*.012,y+(fr()-.5)*.012,z+(fr()-.5)*.025);fcol.setHSL(y>.35?.53:(fr()>.8?.44:.52),.9,.54+fr()*.22);fc.push(fcol.r,fcol.g,fcol.b);}
 const face=points(fp,fc,.017,.83);headGroup.add(face.object);const faceParticleMaterial=face.material,faceParticles=face.object;
 const features=new THREE.Group();headGroup.add(features);
 curve(features,[[-.51,.28,.49],[-.37,.33,.53],[-.22,.29,.53]],100,.025,2001,ice,cyan,.018);
 curve(features,[[.22,.29,.53],[.37,.33,.53],[.51,.28,.49]],100,.025,2002,ice,cyan,.018);
 const eyeL=curve(features,[[-.49,.13,.53],[-.36,.10,.56],[-.22,.13,.53]],150,.018,2003,ice,teal,.021);
-const eyeR=curve(features,[[.22,.13,.53],[.36,.10,.56],[.49,.13,.53]],150,.018,2004,ice,teal,.021);
+const eyeR=curve(features,[[.22,.13,.53],[.36,.10,.56],[.49,.13,.53]],150,.018,2004,ice,teal,.021);\nellipsoid(features,95,.055,.055,.035,-.355,.115,.565,2011,0x2cdbed,ice,.019,true);\nellipsoid(features,95,.055,.055,.035,.355,.115,.565,2012,0x2cdbed,ice,.019,true);\nellipsoid(features,36,.018,.026,.016,-.355,.115,.59,2013,0xe5ffff,ice,.014,true);\nellipsoid(features,36,.018,.026,.016,.355,.115,.59,2014,0xe5ffff,ice,.014,true);
 curve(features,[[.02,.12,.54],[.01,-.04,.58],[.06,-.18,.57],[.02,-.23,.55]],180,.022,2005,cyan,ice,.016);
-const mouth=curve(features,[[-.18,-.36,.55],[-.08,-.34,.58],[.02,-.36,.59],[.12,-.34,.58],[.20,-.36,.55]],180,.025,2006,ice,teal,.022);
+const mouth=curve(features,[[-.18,-.36,.55],[-.08,-.34,.58],[.02,-.36,.59],[.12,-.34,.58],[.20,-.36,.55]],180,.025,2006,ice,teal,.022);\ncurve(features,[[-.17,-.385,.55],[-.08,-.43,.57],[.02,-.44,.58],[.12,-.43,.57],[.19,-.385,.55]],105,.016,2015,teal,blue,.015);
 curve(features,[[-.48,-.38,.48],[-.3,-.58,.5],[.02,-.66,.51],[.34,-.57,.5],[.48,-.38,.48]],220,.018,2007,cyan,blue,.014);
 const rim=outline.map(p=>[p[0],p[1],.49]);rim.push(rim[0]);curve(features,rim,600,.012,2008,cyan,teal,.016);
 // Hair is made from particles too: scalp, bun, long locks and animated filaments.
@@ -68,7 +68,7 @@ window.setGiaEmotion=v=>{if(["neutral","happy","curious","confused","empathetic"
 window.setGiaMusic=(active,level,beat)=>{state.music=!!active;state.musicLevel=Math.max(0,Math.min(1,Number(level)||0));state.beat=!!beat;};
 window.setGiaSpeechLevel=v=>{state.speechLevel=Math.max(0,Math.min(1,Number(v)||0));};
 root.addEventListener("pointermove",e=>{const r=root.getBoundingClientRect();state.pointerX=((e.clientX-r.left)/Math.max(1,r.width)-.5)*2;state.pointerY=((e.clientY-r.top)/Math.max(1,r.height)-.5)*2;},{passive:true});
-let width=1,height=1;function resize(){width=Math.max(1,root.clientWidth);height=Math.max(1,root.clientHeight);camera.aspect=width/height;camera.position.z=width/height<.82?10.7:9.6;camera.updateProjectionMatrix();renderer.setSize(width,height,false);}
+let width=1,height=1;function resize(){width=Math.max(1,root.clientWidth);height=Math.max(1,root.clientHeight);camera.aspect=width/height;camera.position.z=width/height<.82?13.2:11.2;camera.updateProjectionMatrix();renderer.setSize(width,height,false);}
 if(typeof ResizeObserver!=="undefined")new ResizeObserver(resize).observe(root);else window.addEventListener("resize",resize);resize();
 const clock=new THREE.Clock();let lastFrame=0,hidden=document.hidden;document.addEventListener("visibilitychange",()=>hidden=document.hidden);
 renderer.domElement.addEventListener("webglcontextlost",e=>{e.preventDefault();if(fallback){fallback.hidden=false;fallback.textContent="3D rendering paused — WebGL context was lost.";}},false);
