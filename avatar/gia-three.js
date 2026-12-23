@@ -34,9 +34,14 @@ const features=new THREE.Group();headGroup.add(features);
 curve(features,[[-.51,.28,.49],[-.37,.33,.53],[-.22,.29,.53]],100,.025,2001,ice,cyan,.018);
 curve(features,[[.22,.29,.53],[.37,.33,.53],[.51,.28,.49]],100,.025,2002,ice,cyan,.018);
 const eyeL=curve(features,[[-.49,.13,.53],[-.36,.10,.56],[-.22,.13,.53]],150,.018,2003,ice,teal,.021);
-const eyeR=curve(features,[[.22,.13,.53],[.36,.10,.56],[.49,.13,.53]],150,.018,2004,ice,teal,.021);\nellipsoid(features,95,.055,.055,.035,-.355,.115,.565,2011,0x2cdbed,ice,.019,true);\nellipsoid(features,95,.055,.055,.035,.355,.115,.565,2012,0x2cdbed,ice,.019,true);\nellipsoid(features,36,.018,.026,.016,-.355,.115,.59,2013,0xe5ffff,ice,.014,true);\nellipsoid(features,36,.018,.026,.016,.355,.115,.59,2014,0xe5ffff,ice,.014,true);
+const eyeR=curve(features,[[.22,.13,.53],[.36,.10,.56],[.49,.13,.53]],150,.018,2004,ice,teal,.021);
+ellipsoid(features,95,.055,.055,.035,-.355,.115,.565,2011,0x2cdbed,ice,.019,true);
+ellipsoid(features,95,.055,.055,.035,.355,.115,.565,2012,0x2cdbed,ice,.019,true);
+ellipsoid(features,36,.018,.026,.016,-.355,.115,.59,2013,0xe5ffff,ice,.014,true);
+ellipsoid(features,36,.018,.026,.016,.355,.115,.59,2014,0xe5ffff,ice,.014,true);
 curve(features,[[.02,.12,.54],[.01,-.04,.58],[.06,-.18,.57],[.02,-.23,.55]],180,.022,2005,cyan,ice,.016);
-const mouth=curve(features,[[-.18,-.36,.55],[-.08,-.34,.58],[.02,-.36,.59],[.12,-.34,.58],[.20,-.36,.55]],180,.025,2006,ice,teal,.022);\ncurve(features,[[-.17,-.385,.55],[-.08,-.43,.57],[.02,-.44,.58],[.12,-.43,.57],[.19,-.385,.55]],105,.016,2015,teal,blue,.015);
+const mouth=curve(features,[[-.18,-.36,.55],[-.08,-.34,.58],[.02,-.36,.59],[.12,-.34,.58],[.20,-.36,.55]],180,.025,2006,ice,teal,.022);
+curve(features,[[-.17,-.385,.55],[-.08,-.43,.57],[.02,-.44,.58],[.12,-.43,.57],[.19,-.385,.55]],105,.016,2015,teal,blue,.015);
 curve(features,[[-.48,-.38,.48],[-.3,-.58,.5],[.02,-.66,.51],[.34,-.57,.5],[.48,-.38,.48]],220,.018,2007,cyan,blue,.014);
 const rim=outline.map(p=>[p[0],p[1],.49]);rim.push(rim[0]);curve(features,rim,600,.012,2008,cyan,teal,.016);
 // Hair is made from particles too: scalp, bun, long locks and animated filaments.
