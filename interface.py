@@ -5,7 +5,7 @@ import threading
 import os
 
 from PySide6.QtCore import QByteArray, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtGui import (\n    QColor, QFont, QIcon, QPainter, QPixmap, QPen, QBrush,\n    QLinearGradient, QRadialGradient, QPainterPath, QPointF, QRectF\n)
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication,
@@ -183,6 +183,207 @@ class GiaWorker(QThread):
             self.error_occurred.emit(str(error))
 
 
+
+# --------------------------------------------------
+# GIA HOLOGRAPHIC AVATAR
+# A lightweight animated, painter-rendered 3D-style character.
+# No external assets, GPU model, or network connection required.
+# --------------------------------------------------
+
+class GiaAvatar(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.state = "idle"
+        self.phase = 0.0
+        self.blink = 0.0
+        self.blink_direction = 0
+        self.setMinimumHeight(300)
+        self.setMinimumWidth(220)
+        self.animation_timer = QTimer(self)
+        self.animation_timer.setInterval(40)
+        self.animation_timer.timeout.connect(self.advance_animation)
+        self.animation_timer.start()
+
+    def set_state(self, state):
+        self.state = state.lower()
+        self.update()
+
+    def advance_animation(self):
+        self.phase += 0.045 if self.state != "idle" else 0.025
+        if self.blink_direction == 0 and (int(self.phase * 10) % 83 == 0):
+            self.blink_direction = 1
+        if self.blink_direction:
+            self.blink += 0.22 * self.blink_direction
+            if self.blink >= 1:
+                self.blink = 1
+                self.blink_direction = -1
+            elif self.blink <= 0:
+                self.blink = 0
+                self.blink_direction = 0
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.scale(self.width() / 300.0, self.height() / 420.0)
+
+        # Deep botanical-tech backdrop.
+        bg = QLinearGradient(0, 0, 300, 420)
+        bg.setColorAt(0, QColor("#102A2B"))
+        bg.setColorAt(0.55, QColor("#10201F"))
+        bg.setColorAt(1, QColor("#071719"))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(bg)
+        painter.drawRoundedRect(QRectF(2, 2, 296, 416), 22, 22)
+
+        glow = QRadialGradient(150, 178, 150)
+        glow.setColorAt(0, QColor(41, 180, 143, 65))
+        glow.setColorAt(1, QColor(41, 180, 143, 0))
+        painter.setBrush(glow)
+        painter.drawEllipse(QRectF(0, 28, 300, 300))
+
+        pulse = 4 * (1 + __import__("math").sin(self.phase * 2))
+        ring_color = QColor("#56D6B0" if self.state in ("listening", "speaking") else "#329C83")
+        ring_color.setAlpha(125 if self.state != "idle" else 72)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(ring_color, 1.4))
+        painter.drawEllipse(QRectF(46 - pulse / 2, 65 - pulse / 2, 208 + pulse, 250 + pulse))
+        painter.setPen(QPen(QColor(83, 210, 176, 45), 1))
+        painter.drawEllipse(QRectF(34, 52, 232, 276))
+        painter.drawEllipse(QRectF(58, 78, 184, 224))
+
+        # Orbiting data nodes and fine connector lines.
+        for i in range(8):
+            angle = self.phase * 0.35 + i * 0.785
+            import math
+            x = 150 + math.cos(angle) * 119
+            y = 190 + math.sin(angle) * 145
+            painter.setPen(QPen(QColor(80, 220, 180, 70), 1))
+            painter.drawLine(QPointF(150, 190), QPointF(x, y))
+            painter.setPen(Qt.PenStyle.NoPen)
+            node = QRadialGradient(x - 2, y - 2, 7)
+            node.setColorAt(0, QColor("#B4FFE8"))
+            node.setColorAt(1, QColor(45, 190, 150, 0))
+            painter.setBrush(node)
+            painter.drawEllipse(QRectF(x - 5, y - 5, 10, 10))
+
+        # Neck and shoulders.
+        painter.setPen(Qt.PenStyle.NoPen)
+        shoulders = QLinearGradient(72, 300, 228, 410)
+        shoulders.setColorAt(0, QColor("#245B55"))
+        shoulders.setColorAt(0.5, QColor("#163B3A"))
+        shoulders.setColorAt(1, QColor("#102A2D"))
+        painter.setBrush(shoulders)
+        body = QPainterPath()
+        body.moveTo(70, 420)
+        body.cubicTo(72, 340, 105, 318, 127, 310)
+        body.lineTo(173, 310)
+        body.cubicTo(205, 322, 230, 350, 232, 420)
+        body.closeSubpath()
+        painter.drawPath(body)
+        painter.setBrush(QColor("#B97863"))
+        painter.drawRoundedRect(QRectF(128, 278, 44, 58), 15, 15)
+
+        # Hair silhouette behind the face.
+        hair = QLinearGradient(85, 90, 220, 310)
+        hair.setColorAt(0, QColor("#172B31"))
+        hair.setColorAt(0.5, QColor("#263C42"))
+        hair.setColorAt(1, QColor("#0C2028"))
+        painter.setBrush(hair)
+        hair_path = QPainterPath()
+        hair_path.moveTo(86, 185)
+        hair_path.cubicTo(70, 95, 105, 54, 153, 55)
+        hair_path.cubicTo(220, 48, 244, 110, 220, 210)
+        hair_path.lineTo(216, 300)
+        hair_path.cubicTo(190, 328, 177, 285, 181, 245)
+        hair_path.lineTo(111, 250)
+        hair_path.cubicTo(110, 300, 92, 327, 78, 286)
+        hair_path.closeSubpath()
+        painter.drawPath(hair_path)
+
+        # Face with warm highlights and shaded edges.
+        face = QRadialGradient(130, 157, 112)
+        face.setColorAt(0, QColor("#F5C9AD"))
+        face.setColorAt(0.68, QColor("#DDA58E"))
+        face.setColorAt(1, QColor("#98685F"))
+        painter.setBrush(face)
+        painter.setPen(QPen(QColor("#E6B49C"), 1))
+        painter.drawEllipse(QRectF(91, 82, 118, 194))
+
+        # Soft cheek highlights.
+        for x in (108, 192):
+            cheek = QRadialGradient(x, 205, 25)
+            cheek.setColorAt(0, QColor(244, 143, 133, 75))
+            cheek.setColorAt(1, QColor(244, 143, 133, 0))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(cheek)
+            painter.drawEllipse(QRectF(x - 25, 180, 50, 48))
+
+        # Fringe and side locks.
+        painter.setBrush(hair)
+        fringe = QPainterPath()
+        fringe.moveTo(88, 157)
+        fringe.cubicTo(80, 82, 111, 60, 153, 62)
+        fringe.cubicTo(202, 62, 219, 94, 211, 145)
+        fringe.cubicTo(193, 124, 180, 110, 162, 104)
+        fringe.cubicTo(143, 132, 115, 139, 88, 157)
+        painter.drawPath(fringe)
+        painter.drawRoundedRect(QRectF(84, 145, 19, 125), 10, 10)
+        painter.drawRoundedRect(QRectF(198, 139, 18, 132), 10, 10)
+
+        # Eyes: gentle blink animation, glowing teal irises.
+        eye_height = max(1.2, 12 * (1 - self.blink))
+        for x in (124, 176):
+            painter.setPen(QPen(QColor("#533C3B"), 1.4))
+            painter.setBrush(QColor("#FFF0E4"))
+            painter.drawEllipse(QRectF(x - 12, 164 + (12-eye_height)/2, 24, eye_height))
+            if self.blink < 0.8:
+                iris = QRadialGradient(x, 170, 8)
+                iris.setColorAt(0, QColor("#9BFFE5"))
+                iris.setColorAt(0.45, QColor("#268E80"))
+                iris.setColorAt(1, QColor("#153C43"))
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(iris)
+                painter.drawEllipse(QRectF(x - 5, 165, 10, 10))
+                painter.setBrush(QColor("#FFFFFF"))
+                painter.drawEllipse(QRectF(x - 2, 166, 3, 3))
+
+        # Nose and expressive mouth.
+        painter.setPen(QPen(QColor(129, 79, 72, 130), 1.5))
+        painter.drawLine(QPointF(150, 177), QPointF(145, 202))
+        painter.drawLine(QPointF(145, 202), QPointF(153, 205))
+        painter.setPen(QPen(QColor("#985B5A"), 2.2))
+        mouth = QPainterPath()
+        mouth.moveTo(137, 228)
+        if self.state == "speaking":
+            mouth.cubicTo(142, 245, 158, 245, 164, 228)
+            painter.drawEllipse(QRectF(143, 228, 15, 15))
+        else:
+            mouth.cubicTo(144, 238, 157, 238, 164, 228)
+        painter.drawPath(mouth)
+
+        # Small botanical circuit motif at the base.
+        painter.setPen(QPen(QColor(92, 225, 180, 155), 1.4))
+        painter.drawLine(QPointF(150, 320), QPointF(150, 352))
+        painter.drawLine(QPointF(150, 338), QPointF(137, 328))
+        painter.drawLine(QPointF(150, 344), QPointF(163, 334))
+        painter.setBrush(QColor(73, 193, 145, 90))
+        painter.drawEllipse(QRectF(130, 319, 13, 7))
+        painter.drawEllipse(QRectF(157, 326, 13, 7))
+
+        # Active voice waveform around the portrait.
+        if self.state in ("listening", "speaking"):
+            bars = [8, 15, 23, 13, 19, 10, 16]
+            for i, height in enumerate(bars):
+                h = height * (0.65 + 0.35 * __import__("math").sin(self.phase * 4 + i))
+                painter.setPen(QPen(QColor("#68E8C0"), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                painter.drawLine(QPointF(76 + i * 5, 355), QPointF(76 + i * 5, 355 - h))
+                painter.drawLine(QPointF(191 + i * 5, 355), QPointF(191 + i * 5, 355 - h))
+
+        painter.end()
+
+
+
 # --------------------------------------------------
 # MAIN WINDOW
 # --------------------------------------------------
@@ -224,8 +425,72 @@ class GiaWindow(QMainWindow):
         main_layout.setSpacing(18)
 
         main_layout.addWidget(self.create_header())
-        main_layout.addWidget(self.create_chat_area(), 1)
-        main_layout.addWidget(self.create_input_panel())
+
+        workspace = QHBoxLayout()
+        workspace.setSpacing(16)
+        workspace.addWidget(self.create_gia_panel(), 0)
+
+        conversation_column = QVBoxLayout()
+        conversation_column.setSpacing(14)
+        conversation_column.addWidget(self.create_chat_area(), 1)
+        conversation_column.addWidget(self.create_input_panel(), 0)
+        workspace.addLayout(conversation_column, 1)
+
+        main_layout.addLayout(workspace, 1)
+
+    # --------------------------------------------------
+    # GIA PERSONALITY PANEL
+    # --------------------------------------------------
+
+    def create_gia_panel(self):
+        panel = QFrame()
+        panel.setObjectName("giaPersonalityPanel")
+        panel.setFixedWidth(286)
+        panel.setStyleSheet("""
+            QFrame#giaPersonalityPanel {
+                background-color: #0B1D20;
+                border: 1px solid #21413D;
+                border-radius: 22px;
+            }
+        """)
+
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(15, 18, 15, 18)
+        layout.setSpacing(12)
+
+        eyebrow = QLabel("GIA  /  DIGITAL COMPANION")
+        eyebrow.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
+        eyebrow.setStyleSheet("color: #75CDB0; letter-spacing: 1.5px; border: none;")
+        layout.addWidget(eyebrow)
+
+        self.avatar = GiaAvatar()
+        layout.addWidget(self.avatar, 1)
+
+        self.avatar_name = QLabel("GIA")
+        self.avatar_name.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.avatar_name.setFont(QFont("Segoe UI", 21, QFont.Weight.Bold))
+        self.avatar_name.setStyleSheet("color: #E5FFF4; letter-spacing: 4px; border: none;")
+        layout.addWidget(self.avatar_name)
+
+        self.avatar_status = QLabel("● ONLINE  ·  READY")
+        self.avatar_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.avatar_status.setFont(QFont("Segoe UI", 8, QFont.Weight.DemiBold))
+        self.avatar_status.setStyleSheet("color: #66CBA8; letter-spacing: 1px; border: none;")
+        layout.addWidget(self.avatar_status)
+
+        divider = QFrame()
+        divider.setFixedHeight(1)
+        divider.setStyleSheet("background: #23423D; border: none;")
+        layout.addWidget(divider)
+
+        core = QLabel("AGRI INTELLIGENCE  ·  PERSONAL AI")
+        core.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        core.setWordWrap(True)
+        core.setFont(QFont("Segoe UI", 8, QFont.Weight.DemiBold))
+        core.setStyleSheet("color: #8CAFA5; letter-spacing: 0.6px; border: none;")
+        layout.addWidget(core)
+
+        return panel
 
     # --------------------------------------------------
     # HEADER
@@ -671,6 +936,19 @@ class GiaWindow(QMainWindow):
             padding: 10px 14px;
             """
         )
+
+        avatar_states = {
+            "Idle": ("● ONLINE  ·  READY", "#66CBA8"),
+            "Listening": ("● LISTENING", "#64D8E8"),
+            "Thinking": ("● PROCESSING", "#E8C06B"),
+            "Speaking": ("● SPEAKING", "#78C8FF"),
+        }
+        avatar_text, avatar_color = avatar_states[status]
+        self.avatar_status.setText(avatar_text)
+        self.avatar_status.setStyleSheet(
+            f"color: {avatar_color}; letter-spacing: 1px; border: none;"
+        )
+        self.avatar.set_state(status)
 
 
 
