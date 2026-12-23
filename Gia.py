@@ -123,7 +123,8 @@ def generate_image(prompt, image_path=None):
 
     interaction = client.interactions.create(
         model=IMAGE_MODEL,
-        input=contents if len(contents) > 1 else prompt
+        input=contents if len(contents) > 1 else prompt,
+        store=False
     )
 
     generated_image = getattr(interaction, "output_image", None)
