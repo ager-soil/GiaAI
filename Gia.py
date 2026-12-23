@@ -62,15 +62,15 @@ def is_image_generation_request(text):
 
     # Avoid treating questions about image creation as requests to generate one.
     if re.match(
-        r"^(?:how|what|why|when|where|explain|teach me|tell me about)\\b",
+        r"^(?:how|what|why|when|where|explain|teach me|tell me about)\b",
         value
     ):
         return False
 
     direct_drawing = (
-        r"\\b(?:(?:can|could) you |please )?"
-        r"(?:draw|paint|sketch|illustrate)\\s+(?:me\\s+)?"
-        r"(?:a|an|the)\\s+\\w+"
+        r"\b(?:(?:can|could) you |please )?"
+        r"(?:draw|paint|sketch|illustrate)\s+(?:me\s+)?"
+        r"(?:a|an|the)\s+\w+"
     )
 
     return bool(
