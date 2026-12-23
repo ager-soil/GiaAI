@@ -363,17 +363,16 @@ def think_stream(text, on_text, image_path=None):
     return answer
 
 
-def stream_speak(text, audio_output=None):
+def stream_speak(text, audio_output=None, audio_level_callback=None):
     """
-    Generate speech for a text batch and write its PCM chunks to an output stream.
-
-    The desktop interface supplies one persistent 24 kHz mono output stream for
-    the whole response. Terminal mode can omit it and get a temporary stream.
+    Generate speech and optionally report lightweight PCM amplitude for avatar lip motion.
+    The callback receives normalized audio energy (0.0 to 1.0).
     """
     if not text or not text.strip():
         return
 
     import sounddevice as sd
+    import numpy as np
 
     response_stream = get_client().models.generate_content_stream(
         model=TTS_MODEL,
@@ -399,7 +398,23 @@ def stream_speak(text, audio_output=None):
 
             for part in chunk.candidates[0].content.parts or []:
                 if part.inline_data and part.inline_data.data:
-                    output_stream.write(part.inline_data.data)
+                    audio_data = part.inline_data.data
+                    output_stream.write(audio_data)
+                    if audio_level_callback is not None:
+                        try:
+                            samples = np.frombuffer(audio_data, dtype=np.int16)
+                            if samples.size:
+                                rms = float(np.sqrt(np.mean(
+                                    np.square(samples.astype(np.float32))
+                                )))
+                                audio_level_callback(min(1.0, rms / 9000.0))
+                        except Exception:
+                            pass
+        if audio_level_callback is not None:
+            try:
+                audio_level_callback(0.0)
+            except Exception:
+                pass
 
     if audio_output is not None:
         write_response(audio_output)
