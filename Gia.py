@@ -70,18 +70,42 @@ def think(text):
     return response.output_text
 
 
-def think_stream(text, on_text):
+def think_stream(text, on_text, image_path=None):
     """
-    Stream Gemini's response as text deltas.
+    Stream Gemini's response, optionally including a local image.
 
-    on_text receives each small text chunk as soon as Gemini sends it.
-    The final interaction ID is saved for the next conversational turn.
+    Images are sent inline as base64 multimodal input. The final interaction
+    ID is saved for the next conversational turn.
     """
     global last_id
 
+    if image_path:
+        import mimetypes
+
+        mime_type, _ = mimetypes.guess_type(image_path)
+        if mime_type not in {
+            "image/jpeg", "image/png", "image/webp",
+            "image/gif", "image/bmp", "image/heic", "image/heif"
+        }:
+            raise ValueError("Please choose a supported image (JPG, PNG, WEBP, GIF, BMP or HEIC).")
+
+        with open(image_path, "rb") as image_file:
+            image_bytes = image_file.read()
+
+        if len(image_bytes) > 20 * 1024 * 1024:
+            raise ValueError("That image is larger than 20 MB. Please choose a smaller image.")
+
+        image_data = base64.b64encode(image_bytes).decode("utf-8")
+        interaction_input = [
+            {"type": "image", "data": image_data, "mime_type": mime_type},
+            {"type": "text", "text": text or "Please describe this image."}
+        ]
+    else:
+        interaction_input = text
+
     stream = client.interactions.create(
         model=TEXT_MODEL,
-        input=text,
+        input=interaction_input,
         system_instruction=GIA,
         previous_interaction_id=last_id,
         stream=True
