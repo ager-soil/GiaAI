@@ -203,6 +203,65 @@ class GiaWorker(QThread):
 
 
 # --------------------------------------------------
+
+
+class RecordingWorker(QThread):
+    recording_started = Signal()
+    transcription_ready = Signal(str)
+    error_occurred = Signal(str)
+
+    def __init__(self):
+        super().__init__()
+        self._stop_event = threading.Event()
+        self._audio_queue = queue.Queue()
+
+    def stop_recording(self):
+        self._stop_event.set()
+
+    def run(self):
+        try:
+            import sounddevice as sd
+
+            def receive_audio(indata, frames, time_info, status):
+                self._audio_queue.put(indata.copy())
+
+            chunks = []
+            with sd.InputStream(
+                samplerate=16000, channels=1, dtype="int16",
+                callback=receive_audio, blocksize=0
+            ):
+                self.recording_started.emit()
+                while not self._stop_event.is_set():
+                    try:
+                        chunks.append(self._audio_queue.get(timeout=0.1))
+                    except queue.Empty:
+                        continue
+                while True:
+                    try:
+                        chunks.append(self._audio_queue.get_nowait())
+                    except queue.Empty:
+                        break
+
+            if not chunks:
+                raise RuntimeError("No audio was captured. Please try again.")
+
+            import numpy as np
+            import soundfile as sf
+            import io
+            audio = np.concatenate(chunks, axis=0)
+            wav = io.BytesIO()
+            sf.write(wav, audio, 16000, format="WAV", subtype="PCM_16")
+
+            from Gia import transcribe_audio_bytes
+            transcript = transcribe_audio_bytes(wav.getvalue())
+            if not transcript:
+                raise RuntimeError("I couldn't detect any speech. Please try again.")
+            self.transcription_ready.emit(transcript)
+
+        except Exception as error:
+            self.error_occurred.emit(str(error))
+
+
 # GIA HOLOGRAPHIC AVATAR
 # A lightweight animated, painter-rendered 3D-style character.
 # No external assets, GPU model, or network connection required.
@@ -416,6 +475,8 @@ class GiaWindow(QMainWindow):
         self.resize(1100, 750)
 
         self.worker = None
+        self.recording_worker = None
+        self.is_recording = False
         self.active_gia_message = None
         self.typing_dots = 0
         self.selected_image_path = None
@@ -854,8 +915,8 @@ class GiaWindow(QMainWindow):
 
         self.mic_button = QToolButton()
         self.mic_button.setIcon(material_icon("mic", COLORS["forest"], 22))
-        self.mic_button.setToolTip("Speak to Gia")
-        self.mic_button.setAccessibleName("Speak to Gia")
+        self.mic_button.setToolTip("Start voice recording")
+        self.mic_button.setAccessibleName("Start voice recording")
         self.mic_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.mic_button.setFixedSize(42, 42)
         self.mic_button.setStyleSheet(
@@ -868,7 +929,7 @@ class GiaWindow(QMainWindow):
             QToolButton:disabled {{ background-color: {COLORS['surface_soft']}; }}
             """
         )
-        self.mic_button.clicked.connect(self.start_voice)
+        self.mic_button.clicked.connect(self.toggle_voice_recording)
 
         self.send_button = QToolButton()
         self.send_button.setIcon(material_icon("send", "#FFFFFF", 21))
@@ -1010,11 +1071,80 @@ class GiaWindow(QMainWindow):
         self.remove_image()
         self.start_worker("text", message, image_path=image_path)
 
-    def start_voice(self):
-        if self.is_worker_running():
+    def toggle_voice_recording(self):
+        if self.is_recording:
+            self.stop_voice_recording()
+        else:
+            self.start_voice_recording()
+
+    def start_voice_recording(self):
+        if self.is_worker_running() or (
+            self.recording_worker is not None and self.recording_worker.isRunning()
+        ):
             return
 
-        self.start_worker("voice")
+        self.is_recording = True
+        self.message_input.setEnabled(False)
+        self.send_button.setEnabled(False)
+        self.attach_button.setEnabled(False)
+        self.mic_button.setIcon(material_icon("close", "#FFFFFF", 20))
+        self.mic_button.setToolTip("Stop recording")
+        self.mic_button.setAccessibleName("Stop recording")
+        self.mic_button.setStyleSheet("""
+            QToolButton { background-color: #D94B4B; border: none; border-radius: 12px; }
+            QToolButton:hover { background-color: #B93636; }
+        """)
+        self.set_status("Listening")
+
+        self.recording_worker = RecordingWorker()
+        self.recording_worker.recording_started.connect(
+            lambda: self.avatar_status.setText("● LISTENING · RECORDING")
+        )
+        self.recording_worker.transcription_ready.connect(self.on_transcription_ready)
+        self.recording_worker.error_occurred.connect(self.on_recording_error)
+        self.recording_worker.finished.connect(self.on_recording_finished)
+        self.recording_worker.start()
+
+    def stop_voice_recording(self):
+        if not self.is_recording or self.recording_worker is None:
+            return
+        self.is_recording = False
+        self.recording_worker.stop_recording()
+        self.mic_button.setEnabled(False)
+        self.mic_button.setIcon(material_icon("mic", COLORS["muted"], 20))
+        self.mic_button.setToolTip("Transcribing recording…")
+        self.mic_button.setAccessibleName("Transcribing recording")
+        self.avatar_status.setText("● TRANSCRIBING")
+        self.status_label.setText("● TRANSCRIBING")
+
+    def on_transcription_ready(self, transcript):
+        self.message_input.setText(transcript)
+        self.message_input.setFocus()
+        self.message_input.setCursorPosition(len(transcript))
+        self.add_message("You", transcript)
+
+    def on_recording_error(self, error):
+        self.add_message("Gia", f"I couldn't transcribe that recording: {error}")
+
+    def on_recording_finished(self):
+        self.is_recording = False
+        self.recording_worker = None
+        self.message_input.setEnabled(True)
+        self.send_button.setEnabled(True)
+        self.attach_button.setEnabled(True)
+        self.mic_button.setEnabled(True)
+        self.mic_button.setIcon(material_icon("mic", COLORS["forest"], 22))
+        self.mic_button.setToolTip("Start voice recording")
+        self.mic_button.setAccessibleName("Start voice recording")
+        self.mic_button.setStyleSheet(f"""
+            QToolButton {
+                background-color: {COLORS['surface_soft']};
+                border: none;
+                border-radius: 12px;
+            }
+            QToolButton:hover { background-color: {COLORS['border']}; }
+        """)
+        self.set_status("Idle")
 
     # --------------------------------------------------
     # WORKER MANAGEMENT
