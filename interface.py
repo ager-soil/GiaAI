@@ -1121,7 +1121,6 @@ class GiaWindow(QMainWindow):
         self.message_input.setText(transcript)
         self.message_input.setFocus()
         self.message_input.setCursorPosition(len(transcript))
-        self.add_message("You", transcript)
 
     def on_recording_error(self, error):
         self.add_message("Gia", f"I couldn't transcribe that recording: {error}")
