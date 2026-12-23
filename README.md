@@ -78,7 +78,19 @@ Replace the placeholder with your own API key. Keep this file private: **never c
 
 ## Run Gia
 
+### Desktop interface (recommended)
+
 From the project directory, with your virtual environment activated, run:
+
+```powershell
+python interface.py
+```
+
+The desktop app includes the animated Gia panel, conversation history, streamed replies, image attachments, microphone input, and spoken responses.
+
+### Terminal interface
+
+To use the original terminal-based voice assistant instead, run:
 
 ```powershell
 python Gia.py
@@ -86,15 +98,25 @@ python Gia.py
 
 Gia will prompt you to press Enter before each recording. Speak into your microphone; Gia will transcribe your speech, generate a reply, display it in the terminal, and play the spoken response.
 
-To stop the running assistant, press **Ctrl+C** in the terminal.
+To stop the terminal assistant, press **Ctrl+C**. To close the desktop app, use its window close button. If a request is still running, the desktop app remains responsive and closes after the worker finishes.
+
+Local conversation history can be viewed when the Gemini API key is not configured. Online features such as transcription, response generation, and speech still require a valid API key.
 
 ## Project structure
 
 ```text
 GiaAI/
+├── .github/
+│   └── workflows/
+│       └── python-checks.yml
+├── tests/
+│   └── test_gia.py
+├── .env.example
+├── .gitignore
 ├── Gia.py
-├── requirements.txt
-└── .env                 # Create this locally; do not commit it
+├── interface.py
+├── README.md
+└── requirements.txt
 ```
 
 ## Security
