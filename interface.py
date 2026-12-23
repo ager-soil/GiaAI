@@ -161,7 +161,7 @@ class GiaWorker(QThread):
                 text_buffer += chunk
 
                 while True:
-                    match = re.search(r"(?<=[.!?])\\s+", text_buffer)
+                    match = re.search(r"(?<=[.!?])\s+", text_buffer)
                     if not match:
                         break
 
