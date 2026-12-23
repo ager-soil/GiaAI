@@ -4,13 +4,13 @@ import sys
 import threading
 import os
 
-from PySide6.QtCore import QByteArray, QPointF, QRectF, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QByteArray, QPointF, QRectF, Qt, QThread, QTimer, Signal, QUrl
 from PySide6.QtGui import (
     QColor, QFont, QIcon, QPainter, QPixmap, QPen, QBrush,
     QLinearGradient, QRadialGradient, QPainterPath
 )
 from PySide6.QtSvg import QSvgRenderer
-from hologram_widget import HologramWidget
+from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -349,26 +349,24 @@ class GiaWindow(QMainWindow):
         workspace = QHBoxLayout()
         workspace.setSpacing(10)
 
-        # Left rail: System Overview first, Intelligence directly below.
+        # Left rail: Gia's original HTML hologram occupies the model space.
         left_column = QVBoxLayout()
-        left_column.setSpacing(9)
-        self.left_hud = self.create_left_hud()
-        self.intelligence_panel = self.create_intelligence_panel()
-        left_column.addWidget(self.left_hud, 1)
-        left_column.addWidget(self.intelligence_panel, 1)
+        left_column.setContentsMargins(0, 0, 0, 0)
+        left_column.setSpacing(0)
+        self.model_stage = self.create_model_stage()
+        left_column.addWidget(self.model_stage, 1)
 
         left_container = QWidget()
         left_container.setLayout(left_column)
-        left_container.setFixedWidth(248)
+        left_container.setFixedWidth(310)
         workspace.addWidget(left_container, 0)
 
-        # Conversation history and composer share one bounded panel.
-        # Only the history scrolls, so the composer cannot fall below the taskbar.
+        # Conversation history and composer remain in the central workspace.
         workspace.addWidget(self.create_chat_area(), 1)
 
-        # Right rail: model space above upcoming files, events and integrations.
+        # Right rail: Intelligence at the top; System Overview at the bottom.
         self.right_hud = self.create_right_hud()
-        self.right_hud.setFixedWidth(280)
+        self.right_hud.setFixedWidth(292)
         workspace.addWidget(self.right_hud, 0)
 
         main_layout.addLayout(workspace, 1)
@@ -524,14 +522,21 @@ class GiaWindow(QMainWindow):
         return panel
 
     def create_right_hud(self):
+        # A scrollable right rail keeps the top and bottom panels accessible
+        # on shorter displays without squeezing the conversation composer.
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+
         container = QWidget()
         container_layout = QVBoxLayout(container)
         container_layout.setContentsMargins(0, 0, 0, 0)
-        container_layout.setSpacing(12)
+        container_layout.setSpacing(10)
 
-        self.model_stage = self.create_model_stage()
-        self.model_stage.setMinimumHeight(330)
-        container_layout.addWidget(self.model_stage, 3)
+        self.intelligence_panel = self.create_intelligence_panel()
+        container_layout.addWidget(self.intelligence_panel, 0)
 
         resources, resource_layout = self.create_hud_panel(
             "PERSONAL WORKSPACE", "QUICK ACCESS / DAILY FLOW"
@@ -577,8 +582,13 @@ class GiaWindow(QMainWindow):
             resource_grid.addWidget(button, index // 2, index % 2)
         resource_layout.addLayout(resource_grid)
         resource_layout.addStretch()
-        container_layout.addWidget(resources, 2)
-        return container
+        container_layout.addWidget(resources, 0)
+
+        self.left_hud = self.create_left_hud()
+        container_layout.addWidget(self.left_hud, 0)
+        container_layout.addStretch()
+        scroll.setWidget(container)
+        return scroll
 
     def create_model_stage(self):
         stage = QFrame()
@@ -621,10 +631,13 @@ class GiaWindow(QMainWindow):
         top_row.addWidget(self.model_status_label)
         layout.addLayout(top_row)
 
-        self.avatar_widget = HologramWidget(stage)
-        self.avatar_widget.setObjectName("giaNativeHologram")
-        self.avatar_widget.setMinimumHeight(270)
-        layout.addWidget(self.avatar_widget, 1)
+        self.avatar_view = QWebEngineView(stage)
+        self.avatar_view.setObjectName("giaHtmlHologram")
+        self.avatar_view.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+        self.avatar_view.setUrl(QUrl.fromLocalFile(
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), "hologram-avatar.html")
+        ))
+        layout.addWidget(self.avatar_view, 1)
         return stage
 
     def show_workspace_notice(self, section):
@@ -1154,8 +1167,6 @@ class GiaWindow(QMainWindow):
         normalized = status.upper()
         if hasattr(self, "model_status_label"):
             self.model_status_label.setText(normalized)
-        if hasattr(self, "avatar_widget"):
-            self.avatar_widget.set_state(normalized.lower())
         if hasattr(self, "right_status_label"):
             self.right_status_label.setText(normalized)
         if hasattr(self, "left_activity_label"):
