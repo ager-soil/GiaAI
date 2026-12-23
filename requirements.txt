@@ -1,4 +1,4 @@
-google-genai>=3.8.0
+google-genai>=2.33.0
 sounddevice
 soundfile
 python-dotenv
