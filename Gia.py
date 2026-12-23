@@ -2,6 +2,7 @@ import base64
 import io
 import os
 import sqlite3
+import json
 import tempfile
 from pathlib import Path
 from datetime import datetime, timezone
@@ -88,6 +89,35 @@ TRANSCRIPTION_MODEL = "gemini-3.5-transcribe"
 TTS_MODEL = "gemini-3.8-flash-tts"
 VOICE_NAME = "Sulafat"
 VOICE_STYLE = "warm, expressive, affectionate, playful Indian assistant"
+
+PERSONALITY_FILE = MEMORY_ROOT / "personality.json"
+
+def get_personality_text():
+    """Return the locally customised personality or the built-in default."""
+    try:
+        data = json.loads(PERSONALITY_FILE.read_text(encoding="utf-8"))
+        value = data.get("personality", "")
+        return value.strip() if isinstance(value, str) and value.strip() else GIA.strip()
+    except (OSError, ValueError, TypeError):
+        return GIA.strip()
+
+
+def set_personality_text(value):
+    """Save user-edited personality instructions outside the repository."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Personality instructions cannot be empty.")
+    MEMORY_ROOT.mkdir(parents=True, exist_ok=True)
+    temporary = PERSONALITY_FILE.with_suffix(".tmp")
+    temporary.write_text(
+        json.dumps({"personality": value.strip()}, ensure_ascii=False, indent=2),
+        encoding="utf-8"
+    )
+    temporary.replace(PERSONALITY_FILE)
+
+
+def get_system_instruction():
+    return get_personality_text()
+
 
 last_id = None
 
@@ -230,7 +260,7 @@ def think(text):
     response = get_client().interactions.create(
         model=TEXT_MODEL,
         input=request_text,
-        system_instruction=GIA,
+        system_instruction=get_system_instruction(),
         previous_interaction_id=last_id
     )
     last_id = response.id
@@ -275,7 +305,7 @@ def think_stream(text, on_text, image_path=None):
     stream = get_client().interactions.create(
         model=TEXT_MODEL,
         input=interaction_input,
-        system_instruction=GIA,
+        system_instruction=get_system_instruction(),
         previous_interaction_id=last_id,
         stream=True
     )
