@@ -10,6 +10,7 @@ from PySide6.QtGui import (
     QLinearGradient, QRadialGradient, QPainterPath
 )
 from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -132,32 +133,21 @@ class GiaWorker(QThread):
                         break
 
             def play_queued_batches():
-                try:
-                    import sounddevice as sd
+                while True:
+                    batch = audio_queue.get()
+                    if batch is None:
+                        break
 
-                    with sd.RawOutputStream(
-                        samplerate=24000,
-                        channels=1,
-                        dtype="int16"
-                    ) as audio_output:
-                        while True:
-                            batch = audio_queue.get()
-                            if batch is None:
-                                break
-
-                            try:
-                                self.status_changed.emit("Speaking")
-                                stream_speak(batch, audio_output=audio_output)
-                            except Exception as error:
-                                audio_errors.append(str(error))
-                            finally:
-                                self.status_changed.emit("Thinking")
-
-                except Exception as error:
-                    audio_errors.append(str(error))
-                    # If the output device could not be opened, consume queued
-                    # items through the sentinel so shutdown remains orderly.
-                    drain_audio_queue()
+                    try:
+                        self.status_changed.emit("Speaking")
+                        # Use Gia's standalone playback path for each batch.
+                        # This lets sounddevice open/close the device cleanly
+                        # and avoids a persistent stream blocking audio output.
+                        stream_speak(batch)
+                    except Exception as error:
+                        audio_errors.append(str(error))
+                    finally:
+                        self.status_changed.emit("Thinking")
 
             audio_thread = threading.Thread(
                 target=play_queued_batches,
@@ -286,16 +276,17 @@ class RecordingWorker(QThread):
 
 
 # GIA HOLOGRAPHIC AVATAR
-# Faceless translucent sculpture with animated holographic hair trails.
+# Real-time 3D translucent wire-mesh sculpture rendered with OpenGL.
 # --------------------------------------------------
 
-class GiaAvatar(QWidget):
+class GiaAvatar(QOpenGLWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.state = "idle"
         self.phase = 0.0
-        self.setMinimumHeight(300)
-        self.setMinimumWidth(220)
+        self.setMinimumHeight(340)
+        self.setMinimumWidth(250)
+        self.setAutoFillBackground(False)
         self.animation_timer = QTimer(self)
         self.animation_timer.setInterval(33)
         self.animation_timer.timeout.connect(self.advance_animation)
@@ -306,134 +297,170 @@ class GiaAvatar(QWidget):
         self.update()
 
     def advance_animation(self):
-        self.phase += 0.035 if self.state == "idle" else 0.065
+        self.phase += 0.018 if self.state == "idle" else 0.045
         self.update()
 
-    def paintEvent(self, event):
+    def initializeGL(self):
+        from OpenGL.GL import (
+            glClearColor, glEnable, glBlendFunc, glDepthFunc,
+            GL_BLEND, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA,
+            GL_DEPTH_TEST, GL_LEQUAL
+        )
+        glClearColor(0.027, 0.075, 0.085, 0.0)
+        glEnable(GL_BLEND)
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+        glEnable(GL_DEPTH_TEST)
+        glDepthFunc(GL_LEQUAL)
+
+    def resizeGL(self, width, height):
+        from OpenGL.GL import glViewport
+        glViewport(0, 0, max(1, width), max(1, height))
+
+    def _draw_ellipsoid(self, GL, center, radii, color, wire=True, lat_steps=24, lon_steps=48):
         import math
+        from OpenGL.GL import (
+            glColor4f, glBegin, glEnd, glVertex3f, GL_QUAD_STRIP,
+            GL_LINE_LOOP, GL_LINE_STRIP
+        )
+        cx, cy, cz = center
+        rx, ry, rz = radii
+        if not wire:
+            glColor4f(*color)
+            for lat in range(lat_steps):
+                t0 = math.pi * lat / lat_steps
+                t1 = math.pi * (lat + 1) / lat_steps
+                glBegin(GL_QUAD_STRIP)
+                for lon in range(lon_steps + 1):
+                    p = 2 * math.pi * lon / lon_steps
+                    for t in (t0, t1):
+                        x = rx * math.sin(t) * math.cos(p)
+                        y = ry * math.cos(t)
+                        z = rz * math.sin(t) * math.sin(p)
+                        glVertex3f(cx + x, cy + y, cz + z)
+                glEnd()
+        else:
+            glColor4f(*color)
+            # Latitude contours.
+            for lat in range(2, lat_steps - 1, 3):
+                t = math.pi * lat / lat_steps
+                glBegin(GL_LINE_LOOP)
+                for lon in range(lon_steps):
+                    p = 2 * math.pi * lon / lon_steps
+                    glVertex3f(
+                        cx + rx * math.sin(t) * math.cos(p),
+                        cy + ry * math.cos(t),
+                        cz + rz * math.sin(t) * math.sin(p)
+                    )
+                glEnd()
+            # Longitude contours.
+            for lon in range(0, lon_steps, 4):
+                p = 2 * math.pi * lon / lon_steps
+                glBegin(GL_LINE_STRIP)
+                for lat in range(lat_steps + 1):
+                    t = math.pi * lat / lat_steps
+                    glVertex3f(
+                        cx + rx * math.sin(t) * math.cos(p),
+                        cy + ry * math.cos(t),
+                        cz + rz * math.sin(t) * math.sin(p)
+                    )
+                glEnd()
 
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.scale(self.width() / 300.0, self.height() / 420.0)
-
-        breath = math.sin(self.phase * 1.35) * 3.0
-        energy = 1.0 if self.state in ("listening", "transcribing") else 0.72
-        if self.state == "thinking":
-            energy = 0.9
-        if self.state == "speaking":
-            energy = 1.0
-
-        # Soft ambient halo; the panel itself supplies the dark background.
-        halo = QRadialGradient(150, 190 + breath, 164)
-        halo.setColorAt(0, QColor(48, 218, 190, int(48 * energy)))
-        halo.setColorAt(0.58, QColor(30, 145, 139, 20))
-        halo.setColorAt(1, QColor(12, 30, 34, 0))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(halo)
-        painter.drawEllipse(QRectF(8, 20, 284, 365))
-
-        painter.save()
-        painter.translate(0, breath)
-
-        # Flowing hair trails behind the sculpture.
+    def _draw_hair_trails(self, GL):
+        import math
+        from OpenGL.GL import glColor4f, glBegin, glEnd, glVertex3f, GL_LINE_STRIP
         for side in (-1, 1):
-            for i in range(8):
-                drift = math.sin(self.phase * 1.15 + i * 0.72 + side) * (5 + i * 0.55)
-                start_x = 150 + side * (45 + i * 2.2)
-                end_x = 150 + side * (104 + i * 3.0) + drift
-                path = QPainterPath()
-                path.moveTo(start_x, 92 + i * 5)
-                path.cubicTo(
-                    150 + side * (116 + drift * 0.25), 120 + i * 5,
-                    150 + side * (75 - drift), 225 + i * 7,
-                    end_x, 335 + i * 5
-                )
-                alpha = max(22, int((92 - i * 7) * energy))
-                painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.setPen(QPen(QColor(91, 236, 218, alpha), 1.0 + (i % 3) * 0.28))
-                painter.drawPath(path)
+            for strand in range(11):
+                phase = self.phase * (0.75 + strand * 0.018) + strand * 0.47
+                drift = math.sin(phase) * (0.08 + strand * 0.009)
+                glColor4f(0.28, 0.96, 0.88, max(0.12, 0.58 - strand * 0.035))
+                glBegin(GL_LINE_STRIP)
+                for step in range(33):
+                    t = step / 32
+                    # Flowing cubic path from crown, around the temple,
+                    # then down and outward like fine holographic hair.
+                    x = side * (
+                        0.25 + 0.28 * t + 0.34 * t * t + drift * math.sin(t * math.pi)
+                    )
+                    y = 1.43 - 2.42 * t + 0.16 * math.sin(t * math.pi * 1.2 + phase)
+                    z = 0.08 + 0.18 * math.sin(t * math.pi) + 0.09 * math.cos(phase + t * 3)
+                    x += side * strand * 0.012
+                    glVertex3f(x, y, z)
+                glEnd()
 
-        # Neck and shoulders: a single translucent sculptural silhouette.
-        shoulders = QPainterPath()
-        shoulders.moveTo(53, 414)
-        shoulders.cubicTo(61, 345, 94, 319, 126, 310)
-        shoulders.lineTo(174, 310)
-        shoulders.cubicTo(206, 319, 239, 345, 247, 414)
-        shoulders.closeSubpath()
-        body_gradient = QLinearGradient(72, 300, 228, 420)
-        body_gradient.setColorAt(0, QColor(102, 248, 220, 48))
-        body_gradient.setColorAt(0.48, QColor(44, 154, 160, 40))
-        body_gradient.setColorAt(1, QColor(14, 61, 75, 18))
-        painter.setPen(QPen(QColor(109, 245, 222, 100), 1.2))
-        painter.setBrush(body_gradient)
-        painter.drawPath(shoulders)
+    def paintGL(self):
+        import math
+        from OpenGL.GL import (
+            glClear, GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT,
+            glMatrixMode, GL_PROJECTION, GL_MODELVIEW, glLoadIdentity,
+            glFrustum, glTranslatef, glRotatef, glScalef, glPushMatrix,
+            glPopMatrix, glColor4f, glBegin, glEnd, glVertex3f,
+            GL_LINES
+        )
+        from OpenGL.GLU import gluPerspective
 
-        neck = QPainterPath()
-        neck.moveTo(128, 258)
-        neck.cubicTo(130, 286, 126, 302, 116, 322)
-        neck.cubicTo(140, 338, 160, 338, 184, 322)
-        neck.cubicTo(174, 302, 170, 286, 172, 258)
-        neck.closeSubpath()
-        painter.setBrush(QColor(69, 194, 190, 38))
-        painter.setPen(QPen(QColor(120, 248, 225, 92), 1))
-        painter.drawPath(neck)
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+        width = max(1, self.width())
+        height = max(1, self.height())
+        aspect = width / height
 
-        # Faceless head: smooth glass-like volume, with no eyes, nose or mouth.
-        head = QPainterPath()
-        head.moveTo(150, 52)
-        head.cubicTo(207, 52, 226, 105, 216, 174)
-        head.cubicTo(211, 229, 184, 273, 150, 281)
-        head.cubicTo(116, 273, 89, 229, 84, 174)
-        head.cubicTo(74, 105, 93, 52, 150, 52)
-        head.closeSubpath()
+        glMatrixMode(GL_PROJECTION)
+        glLoadIdentity()
+        gluPerspective(34.0, aspect, 0.1, 40.0)
 
-        head_gradient = QRadialGradient(125, 126, 158)
-        head_gradient.setColorAt(0, QColor(167, 255, 239, 82))
-        head_gradient.setColorAt(0.42, QColor(71, 205, 197, 48))
-        head_gradient.setColorAt(1, QColor(19, 71, 88, 22))
-        painter.setBrush(head_gradient)
-        painter.setPen(QPen(QColor(133, 255, 232, 155), 1.35))
-        painter.drawPath(head)
+        glMatrixMode(GL_MODELVIEW)
+        glLoadIdentity()
+        glTranslatef(0.0, 0.0, -6.0)
+        yaw = math.sin(self.phase * 0.22) * 3.2
+        breath = 1.0 + math.sin(self.phase * 1.2) * 0.012
+        glRotatef(yaw, 0.0, 1.0, 0.0)
+        glScalef(breath, breath, breath)
 
-        # Curved mesh lines follow the volume of the head and shoulders.
-        painter.setBrush(Qt.BrushStyle.NoBrush)
+        # Shoulders, neck and featureless head form one translucent bust.
+        self._draw_ellipsoid(
+            None, (0.0, -1.28, 0.0), (1.18, 0.48, 0.48),
+            (0.20, 0.86, 0.79, 0.11), wire=False
+        )
+        self._draw_ellipsoid(
+            None, (0.0, -0.77, 0.0), (0.34, 0.72, 0.32),
+            (0.26, 0.91, 0.84, 0.12), wire=False
+        )
+        self._draw_ellipsoid(
+            None, (0.0, 0.43, 0.0), (0.70, 1.02, 0.57),
+            (0.30, 0.97, 0.88, 0.10), wire=False,
+            lat_steps=34, lon_steps=64
+        )
+
+        # Delicate 3D mesh contours across the glass-like sculpture.
+        self._draw_ellipsoid(
+            None, (0.0, 0.43, 0.0), (0.704, 1.024, 0.574),
+            (0.42, 1.0, 0.91, 0.58), wire=True,
+            lat_steps=34, lon_steps=64
+        )
+        self._draw_ellipsoid(
+            None, (0.0, -1.28, 0.0), (1.185, 0.485, 0.485),
+            (0.24, 0.84, 0.79, 0.32), wire=True,
+            lat_steps=18, lon_steps=48
+        )
+
+        # Crown halo and long animated filament hair.
+        self._draw_ellipsoid(
+            None, (0.0, 0.65, -0.02), (0.76, 1.06, 0.62),
+            (0.22, 0.79, 0.79, 0.12), wire=True,
+            lat_steps=25, lon_steps=48
+        )
+        self._draw_hair_trails(None)
+
+        # A few floating motes around the sculpture, no labels or HUD.
+        glColor4f(0.63, 1.0, 0.94, 0.7)
+        glBegin(GL_LINES)
         for i in range(9):
-            y = 86 + i * 21
-            width = 39 + math.sin((i / 8) * math.pi) * 28
-            mesh = QPainterPath()
-            mesh.moveTo(150 - width, y)
-            mesh.cubicTo(150 - width * 0.8, y + 12, 150 + width * 0.8, y + 12, 150 + width, y)
-            painter.setPen(QPen(QColor(129, 255, 235, 48 + (i % 3) * 8), 0.8))
-            painter.drawPath(mesh)
-
-        for i in range(-4, 5):
-            x_offset = i * 13
-            mesh = QPainterPath()
-            mesh.moveTo(150 + x_offset * 0.35, 55)
-            mesh.cubicTo(150 + x_offset * 1.25, 125, 150 + x_offset * 1.2, 215, 150 + x_offset * 0.35, 278)
-            painter.setPen(QPen(QColor(128, 255, 235, 55), 0.8))
-            painter.drawPath(mesh)
-
-        # Fine luminous contour around the shoulders.
-        for i in range(5):
-            y = 328 + i * 15
-            path = QPainterPath()
-            path.moveTo(75 - i * 3, y + 25)
-            path.cubicTo(111, y - 12, 189, y - 12, 225 + i * 3, y + 25)
-            painter.setPen(QPen(QColor(86, 226, 208, 38), 0.9))
-            painter.drawPath(path)
-
-        # Tiny drifting light points along the hair trails.
-        for i in range(12):
-            angle = self.phase * 0.7 + i * 2.1
-            x = 150 + math.cos(angle) * (82 + (i % 3) * 12)
-            y = 105 + ((self.phase * 18 + i * 31) % 235)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(172, 255, 241, 115))
-            painter.drawEllipse(QRectF(x - 1.4, y - 1.4, 2.8, 2.8))
-
-        painter.restore()
-        painter.end()
+            angle = self.phase * 0.35 + i * (math.pi * 2 / 9)
+            x = math.cos(angle) * (1.03 + (i % 3) * 0.08)
+            y = -0.72 + ((self.phase * 0.12 + i * 0.31) % 2.25)
+            z = math.sin(angle) * 0.62
+            glVertex3f(x - 0.012, y, z)
+            glVertex3f(x + 0.012, y, z)
+        glEnd()
 
 
 # MAIN WINDOW
@@ -499,7 +526,7 @@ class GiaWindow(QMainWindow):
     def create_gia_panel(self):
         panel = QFrame()
         panel.setObjectName("giaPersonalityPanel")
-        panel.setFixedWidth(286)
+        panel.setFixedWidth(326)
         panel.setStyleSheet("""
             QFrame#giaPersonalityPanel {
                 background-color: #071619;
@@ -509,12 +536,12 @@ class GiaWindow(QMainWindow):
         """)
 
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(12, 14, 12, 14)
+        layout.setContentsMargins(10, 12, 10, 12)
         layout.setSpacing(10)
 
         # Gia's sculpture occupies the upper part of the side panel.
         self.avatar = GiaAvatar()
-        layout.addWidget(self.avatar, 1)
+        layout.addWidget(self.avatar, 3)
 
         divider = QFrame()
         divider.setFixedHeight(1)
