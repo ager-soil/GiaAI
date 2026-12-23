@@ -10,6 +10,7 @@
 - **Image understanding:** Attach an image and ask Gia to analyse it.
 - **Local memory:** Saves conversation text in a SQLite database on the device and restores recent conversation history when Gia is reopened. No separate database server is required.
 - **Text-to-speech:** Generates spoken responses with Gemini TTS and plays them through the default audio output.
+- **Music Vibe Mode:** Automatically detects Windows system playback through WASAPI loopback (not the microphone), animates Gia's hologram to the music energy and beat, and occasionally makes a short spoken remark when Gia is otherwise idle. Audio is analysed locally; the music is not uploaded.
 - **Assistant persona:** Configured with a calm, warm, gentle Indian style and concise replies.
 
 ## Technology
@@ -17,7 +18,8 @@
 - Python
 - Google GenAI Python SDK (`google-genai`)
 - Gemini Interactions API
-- `sounddevice` for audio recording and playback
+- `sounddevice` for microphone recording, audio playback, and Windows WASAPI loopback capture
+- `numpy` for lightweight local audio-level analysis
 - `soundfile` for WAV audio handling
 - `python-dotenv` for loading the API key from an environment file
 
@@ -86,7 +88,7 @@ From the project directory, with your virtual environment activated, run:
 python interface.py
 ```
 
-The desktop app includes the animated Gia panel, conversation history, streamed replies, image attachments, microphone input, and spoken responses.
+The desktop app includes the animated Gia panel, conversation history, streamed replies, image attachments, microphone input, spoken responses, and automatic Music Vibe Mode. Music detection requires a Windows WASAPI loopback input device; if the device is unavailable, the rest of Gia continues to work normally.
 
 ### Terminal interface
 
@@ -115,6 +117,7 @@ GiaAI/
 ├── .gitignore
 ├── Gia.py
 ├── interface.py
+├── hologram-avatar.html
 ├── README.md
 └── requirements.txt
 ```
