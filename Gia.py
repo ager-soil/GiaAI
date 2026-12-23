@@ -163,28 +163,20 @@ def _restart_memory_context(current_text):
     return "\n".join(lines)
 
 
-def listen():
-    """Record a four-second voice clip and transcribe it."""
-    import sounddevice as sd
-    import soundfile as sf
-
-    audio = sd.rec(64000, samplerate=16000, channels=1)
-    sd.wait()
-
-    wav = io.BytesIO()
-    sf.write(wav, audio, 16000, format="WAV")
+def transcribe_audio_bytes(audio_bytes):
+    """Upload a completed WAV recording, transcribe it, then clean up the upload."""
+    if not audio_bytes:
+        raise ValueError("The recording is empty.")
 
     temp_path = None
     uploaded_file = None
-
     try:
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp_file:
-            temp_file.write(wav.getvalue())
+            temp_file.write(audio_bytes)
             temp_path = temp_file.name
 
         api_client = get_client()
         uploaded_file = api_client.files.upload(file=temp_path)
-
         interaction = api_client.interactions.create(
             model=TRANSCRIPTION_MODEL,
             input=[{
@@ -193,23 +185,30 @@ def listen():
                 "mime_type": getattr(uploaded_file, "mime_type", None) or "audio/wav"
             }]
         )
-
         transcript = getattr(interaction, "output_text", None) or ""
         return transcript.strip()
-
     finally:
         if uploaded_file is not None:
             try:
                 get_client().files.delete(name=uploaded_file.name)
             except Exception:
-                # The transcription result should not be lost because cleanup failed.
                 pass
-
         if temp_path:
             try:
                 os.unlink(temp_path)
             except FileNotFoundError:
                 pass
+
+
+def listen():
+    """Record a four-second clip for the terminal-mode compatibility loop."""
+    import sounddevice as sd
+    import soundfile as sf
+    audio = sd.rec(64000, samplerate=16000, channels=1)
+    sd.wait()
+    wav = io.BytesIO()
+    sf.write(wav, audio, 16000, format="WAV")
+    return transcribe_audio_bytes(wav.getvalue())
 
 
 def think(text):
