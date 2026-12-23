@@ -4,17 +4,19 @@ import sys
 import threading
 import os
 
-from PySide6.QtCore import QByteArray, QPointF, QRectF, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QByteArray, QPointF, QRectF, Qt, QThread, QTimer, Signal, QUrl
 from PySide6.QtGui import (
     QColor, QFont, QIcon, QPainter, QPixmap, QPen, QBrush,
     QLinearGradient, QRadialGradient, QPainterPath
 )
 from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
     QFrame,
     QHBoxLayout,
+    QGridLayout,
     QLabel,
     QLineEdit,
     QMainWindow,
@@ -58,6 +60,10 @@ MATERIAL_ICONS = {
     "send": '<path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/>',
     "close": '<path d="m18 6-12 12M6 6l12 12"/>',
     "clear": '<path d="M3 6h18M8 6V4h8v2m3 0-.9 14H5.9L5 6m4 4v7m6-7v7"/>',
+    "calendar": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/>',
+    "folder": '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+    "events": '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h3m-3 3h7"/>',
+    "settings": '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.7 2.9-.2-.1a1.7 1.7 0 0 0-1.9.2l-.2.1h-3.4l-.1-.2a1.7 1.7 0 0 0-1.7-1l-.2.1-2.9-1.7.1-.2a1.7 1.7 0 0 0-.2-1.9l-.1-.2v-3.4l.2-.1a1.7 1.7 0 0 0 1-1.7l-.1-.2 1.7-2.9.2.1a1.7 1.7 0 0 0 1.9-.2l.2-.1h3.4l.1.2a1.7 1.7 0 0 0 1.7 1l.2-.1 2.9 1.7-.1.2a1.7 1.7 0 0 0 .2 1.9l.1.2v3.4Z'
 }
 
 
@@ -524,28 +530,54 @@ class GiaWindow(QMainWindow):
         container_layout.setSpacing(12)
 
         self.model_stage = self.create_model_stage()
-        self.model_stage.setMinimumHeight(225)
-        container_layout.addWidget(self.model_stage, 2)
+        self.model_stage.setMinimumHeight(330)
+        container_layout.addWidget(self.model_stage, 3)
 
         resources, resource_layout = self.create_hud_panel(
             "PERSONAL WORKSPACE", "QUICK ACCESS / DAILY FLOW"
         )
-        resource_layout.setSpacing(8)
-        resource_layout.addWidget(self.create_hud_card(
-            "Upcoming", "Your next reminders and scheduled tasks"
-        ))
-        resource_layout.addWidget(self.create_hud_card(
-            "Files", "Recent and attached documents"
-        ))
-        resource_layout.addWidget(self.create_hud_card(
-            "Today's events", "Daily events and calendar activity"
-        ))
-        resource_layout.addWidget(self.create_hud_card(
-            "Management / Integrations",
-            "Connected services, tools and workspace management"
-        ))
+        resource_layout.setSpacing(7)
+        resource_grid = QGridLayout()
+        resource_grid.setContentsMargins(0, 2, 0, 0)
+        resource_grid.setHorizontalSpacing(7)
+        resource_grid.setVerticalSpacing(7)
+        shortcuts = [
+            ("Upcoming", "calendar"),
+            ("Files", "folder"),
+            ("Today's Events", "events"),
+            ("Management", "settings"),
+        ]
+        for index, (label, icon_name) in enumerate(shortcuts):
+            button = QToolButton()
+            button.setText(label)
+            button.setIcon(material_icon(icon_name, "#83EBD8", 19))
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setMinimumHeight(42)
+            button.setStyleSheet("""
+                QToolButton {
+                    color: #D8F1EE;
+                    background: #122B35;
+                    border: 1px solid #28505B;
+                    border-radius: 10px;
+                    padding: 7px 8px;
+                    text-align: left;
+                    font-size: 8pt;
+                    font-weight: 600;
+                }
+                QToolButton:hover {
+                    color: #8AF5DF;
+                    background: #193A43;
+                    border: 1px solid #4B9C98;
+                }
+            """)
+            button.clicked.connect(
+                lambda checked=False, name=label: self.show_workspace_notice(name)
+            )
+            resource_grid.addWidget(button, index // 2, index % 2)
+        resource_layout.addLayout(resource_grid)
         resource_layout.addStretch()
-        container_layout.addWidget(resources, 3)
+        container_layout.addWidget(resources, 2)
         return container
 
     def create_model_stage(self):
@@ -589,22 +621,27 @@ class GiaWindow(QMainWindow):
         top_row.addWidget(self.model_status_label)
         layout.addLayout(top_row)
 
-        layout.addStretch(1)
-        reserved_label = QLabel("3D MODEL SPACE")
-        reserved_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        reserved_label.setFont(QFont("Segoe UI", 9, QFont.Weight.DemiBold))
-        reserved_label.setStyleSheet(
-            "color: #47747A; letter-spacing: 3px; border: none;"
+        self.avatar_view = QWebEngineView(stage)
+        self.avatar_view.setObjectName("giaHologramView")
+        self.avatar_view.setMinimumHeight(270)
+        self.avatar_view.setStyleSheet(
+            "background: #00030A; border: none; border-radius: 14px;"
         )
-        layout.addWidget(reserved_label)
-        description = QLabel("Reserved for Gia's future holographic model")
-        description.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        description.setWordWrap(True)
-        description.setFont(QFont("Segoe UI", 8))
-        description.setStyleSheet("color: #49636B; border: none;")
-        layout.addWidget(description)
-        layout.addStretch(1)
+        self.avatar_view.load(
+            QUrl.fromLocalFile(
+                os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             "hologram-avatar.html")
+            )
+        )
+        layout.addWidget(self.avatar_view, 1)
         return stage
+
+    def show_workspace_notice(self, section):
+        QMessageBox.information(
+            self,
+            section,
+            f"{section} is reserved in Gia's workspace and is not connected yet."
+        )
 
     # HEADER
     # --------------------------------------------------
