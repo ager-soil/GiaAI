@@ -10,7 +10,9 @@
 - **Image understanding:** Attach an image and ask Gia to analyse it.
 - **Local memory:** Saves conversation text in a SQLite database on the device and restores recent conversation history when Gia is reopened. No separate database server is required.
 - **Text-to-speech:** Generates spoken responses with Gemini TTS and plays them through the default audio output.
-- **Music Vibe Mode:** Automatically detects Windows system playback through WASAPI loopback (not the microphone), animates Gia's hologram to the music energy and beat, and occasionally makes a short spoken remark when Gia is otherwise idle. Audio is analysed locally; the music is not uploaded.
+- **3D holographic character:** A procedural Three.js character rendered locally in the desktop window, with real depth, animated hair strands, breathing, listening/thinking/speaking poses, expressions, and music-reactive movement.
+- **Speech-aware animation:** Gia's TTS PCM amplitude drives subtle mouth movement while her voice is playing.
+- **Music Vibe Mode:** Automatically detects Windows system playback through WASAPI loopback (not the microphone), animates Gia's 3D character to the music energy and beat, and occasionally makes a short spoken remark when Gia is otherwise idle. Audio is analysed locally; the music is not uploaded.
 - **Assistant persona:** Configured with a calm, warm, gentle Indian style and concise replies.
 
 ## Technology
@@ -21,9 +23,10 @@
 - `sounddevice` for microphone recording and audio playback; `soundcard` for Windows system-audio loopback capture
 - `numpy` for lightweight local audio-level analysis
 - `soundfile` for WAV audio handling
+- `Three.js r149` (bundled locally) for the offline 3D character renderer
 - `python-dotenv` for loading the API key from an environment file
 
-The desktop interface is built with PySide6. Local memory uses Python's built-in SQLite support.
+The desktop interface is built with PySide6 and Qt WebEngine. Three.js is bundled in the repository, so the character renderer does not need a CDN or a Node.js installation at runtime. The avatar is procedurally generated in 3D; no large external character model is downloaded. Local memory uses Python's built-in SQLite support.
 
 ## Requirements
 
@@ -118,6 +121,11 @@ GiaAI/
 ├── Gia.py
 ├── interface.py
 ├── hologram-avatar.html
+├── avatar/
+│   └── gia-three.js
+├── vendor/
+│   ├── three.min.js
+│   └── THREE-LICENSE.txt
 ├── README.md
 └── requirements.txt
 ```
