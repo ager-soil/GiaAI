@@ -135,3 +135,17 @@ Gia is an evolving desktop assistant. Conversation text is stored locally under 
 ## License
 
 No license is currently specified in this repository. Unless a license is added, standard copyright applies and reuse is not automatically granted.
+
+## Reminders
+
+Gia can create timed reminders from natural-language requests, for example:
+
+```text
+Remind me to call Rahul tomorrow at 9 AM
+```
+
+Open **Personal Workspace → Reminders** to add a reminder, review upcoming reminders, mark one completed, or cancel it. Reminder records are stored locally in the Gia SQLite database.
+
+On Windows, Gia registers each reminder with Windows Task Scheduler. The scheduled task launches a small notification runner independently of the Gia interface and displays a Windows toast notification. Task Scheduler is configured to start a missed task when it becomes available, so a reminder can be delivered after the PC starts again. Windows must be powered on and the user's interactive session must be available for the toast to appear. Windows notification settings must also allow notifications from Gia/Python.
+
+The reminder runner uses the Python environment that was active when the reminder was created. Keep that environment and the project folder in place until the reminder has fired or been cancelled. Background reminders currently require Windows; the main assistant's other features remain unchanged.
