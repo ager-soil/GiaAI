@@ -590,7 +590,7 @@ class GiaWindow(QMainWindow):
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setMinimumHeight(62)
-            button.setSizePolicy(button.sizePolicy().Policy.Expanding, button.sizePolicy().Policy.Fixed)
+            button.setMinimumWidth(0)
             button.setStyleSheet("""
                 QToolButton { color:#D8F1EE; background:#122B35; border:1px solid #28505B;
                     border-radius:9px; padding:5px 2px; font-size:8pt; font-weight:600; }
