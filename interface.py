@@ -31,18 +31,18 @@ from PySide6.QtWidgets import (
 # --------------------------------------------------
 
 COLORS = {
-    "background": "#F3F7F2",
-    "surface": "#FFFFFF",
-    "surface_soft": "#EAF2E9",
-    "forest": "#174D3A",
-    "sage": "#7C9B82",
-    "teal": "#438D87",
-    "text": "#20372D",
-    "muted": "#829389",
-    "border": "#DCE7DC",
-    "user_bubble": "#E5F0E5",
-    "thinking": "#A87935",
-    "speaking": "#527CBA",
+    "background": "#050B10",
+    "surface": "#0B151D",
+    "surface_soft": "#101F29",
+    "forest": "#55E6C1",
+    "sage": "#6E9B91",
+    "teal": "#35D6C2",
+    "text": "#E4F2F1",
+    "muted": "#829AA3",
+    "border": "#1B3440",
+    "user_bubble": "#102A32",
+    "thinking": "#E8B66A",
+    "speaking": "#61B8F4",
 }
 
 
@@ -276,155 +276,9 @@ class RecordingWorker(QThread):
             self.error_occurred.emit(str(error))
 
 
-# GIA HOLOGRAPHIC AVATAR
-# Real-time 3D translucent wire-mesh sculpture rendered with OpenGL.
+# CENTRAL MODEL SPACE
+# Reserved for Gia's future 3D holographic model. No placeholder avatar.
 # --------------------------------------------------
-
-class GiaAvatar(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.state = "idle"
-        self.phase = 0.0
-        self.setMinimumHeight(300)
-        self.setMinimumWidth(220)
-        self.animation_timer = QTimer(self)
-        self.animation_timer.setInterval(33)
-        self.animation_timer.timeout.connect(self.advance_animation)
-        self.animation_timer.start()
-
-    def set_state(self, state):
-        self.state = state.lower()
-        self.update()
-
-    def advance_animation(self):
-        self.phase += 0.035 if self.state == "idle" else 0.065
-        self.update()
-
-    def paintEvent(self, event):
-        import math
-
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.scale(self.width() / 300.0, self.height() / 420.0)
-
-        breath = math.sin(self.phase * 1.35) * 3.0
-        energy = 1.0 if self.state in ("listening", "transcribing") else 0.72
-        if self.state == "thinking":
-            energy = 0.9
-        if self.state == "speaking":
-            energy = 1.0
-
-        # Soft ambient halo; the panel itself supplies the dark background.
-        halo = QRadialGradient(150, 190 + breath, 164)
-        halo.setColorAt(0, QColor(48, 218, 190, int(48 * energy)))
-        halo.setColorAt(0.58, QColor(30, 145, 139, 20))
-        halo.setColorAt(1, QColor(12, 30, 34, 0))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(halo)
-        painter.drawEllipse(QRectF(8, 20, 284, 365))
-
-        painter.save()
-        painter.translate(0, breath)
-
-        # Flowing hair trails behind the sculpture.
-        for side in (-1, 1):
-            for i in range(8):
-                drift = math.sin(self.phase * 1.15 + i * 0.72 + side) * (5 + i * 0.55)
-                start_x = 150 + side * (45 + i * 2.2)
-                end_x = 150 + side * (104 + i * 3.0) + drift
-                path = QPainterPath()
-                path.moveTo(start_x, 92 + i * 5)
-                path.cubicTo(
-                    150 + side * (116 + drift * 0.25), 120 + i * 5,
-                    150 + side * (75 - drift), 225 + i * 7,
-                    end_x, 335 + i * 5
-                )
-                alpha = max(22, int((92 - i * 7) * energy))
-                painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.setPen(QPen(QColor(91, 236, 218, alpha), 1.0 + (i % 3) * 0.28))
-                painter.drawPath(path)
-
-        # Neck and shoulders: a single translucent sculptural silhouette.
-        shoulders = QPainterPath()
-        shoulders.moveTo(53, 414)
-        shoulders.cubicTo(61, 345, 94, 319, 126, 310)
-        shoulders.lineTo(174, 310)
-        shoulders.cubicTo(206, 319, 239, 345, 247, 414)
-        shoulders.closeSubpath()
-        body_gradient = QLinearGradient(72, 300, 228, 420)
-        body_gradient.setColorAt(0, QColor(102, 248, 220, 48))
-        body_gradient.setColorAt(0.48, QColor(44, 154, 160, 40))
-        body_gradient.setColorAt(1, QColor(14, 61, 75, 18))
-        painter.setPen(QPen(QColor(109, 245, 222, 100), 1.2))
-        painter.setBrush(body_gradient)
-        painter.drawPath(shoulders)
-
-        neck = QPainterPath()
-        neck.moveTo(128, 258)
-        neck.cubicTo(130, 286, 126, 302, 116, 322)
-        neck.cubicTo(140, 338, 160, 338, 184, 322)
-        neck.cubicTo(174, 302, 170, 286, 172, 258)
-        neck.closeSubpath()
-        painter.setBrush(QColor(69, 194, 190, 38))
-        painter.setPen(QPen(QColor(120, 248, 225, 92), 1))
-        painter.drawPath(neck)
-
-        # Faceless head: smooth glass-like volume, with no eyes, nose or mouth.
-        head = QPainterPath()
-        head.moveTo(150, 52)
-        head.cubicTo(207, 52, 226, 105, 216, 174)
-        head.cubicTo(211, 229, 184, 273, 150, 281)
-        head.cubicTo(116, 273, 89, 229, 84, 174)
-        head.cubicTo(74, 105, 93, 52, 150, 52)
-        head.closeSubpath()
-
-        head_gradient = QRadialGradient(125, 126, 158)
-        head_gradient.setColorAt(0, QColor(167, 255, 239, 82))
-        head_gradient.setColorAt(0.42, QColor(71, 205, 197, 48))
-        head_gradient.setColorAt(1, QColor(19, 71, 88, 22))
-        painter.setBrush(head_gradient)
-        painter.setPen(QPen(QColor(133, 255, 232, 155), 1.35))
-        painter.drawPath(head)
-
-        # Curved mesh lines follow the volume of the head and shoulders.
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        for i in range(9):
-            y = 86 + i * 21
-            width = 39 + math.sin((i / 8) * math.pi) * 28
-            mesh = QPainterPath()
-            mesh.moveTo(150 - width, y)
-            mesh.cubicTo(150 - width * 0.8, y + 12, 150 + width * 0.8, y + 12, 150 + width, y)
-            painter.setPen(QPen(QColor(129, 255, 235, 48 + (i % 3) * 8), 0.8))
-            painter.drawPath(mesh)
-
-        for i in range(-4, 5):
-            x_offset = i * 13
-            mesh = QPainterPath()
-            mesh.moveTo(150 + x_offset * 0.35, 55)
-            mesh.cubicTo(150 + x_offset * 1.25, 125, 150 + x_offset * 1.2, 215, 150 + x_offset * 0.35, 278)
-            painter.setPen(QPen(QColor(128, 255, 235, 55), 0.8))
-            painter.drawPath(mesh)
-
-        # Fine luminous contour around the shoulders.
-        for i in range(5):
-            y = 328 + i * 15
-            path = QPainterPath()
-            path.moveTo(75 - i * 3, y + 25)
-            path.cubicTo(111, y - 12, 189, y - 12, 225 + i * 3, y + 25)
-            painter.setPen(QPen(QColor(86, 226, 208, 38), 0.9))
-            painter.drawPath(path)
-
-        # Tiny drifting light points along the hair trails.
-        for i in range(12):
-            angle = self.phase * 0.7 + i * 2.1
-            x = 150 + math.cos(angle) * (82 + (i % 3) * 12)
-            y = 105 + ((self.phase * 18 + i * 31) % 235)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(172, 255, 241, 115))
-            painter.drawEllipse(QRectF(x - 1.4, y - 1.4, 2.8, 2.8))
-
-        painter.restore()
-        painter.end()
 
 
 # MAIN WINDOW
@@ -436,8 +290,8 @@ class GiaWindow(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("Gia — Personal AI Assistant")
-        self.setMinimumSize(850, 600)
-        self.resize(1100, 750)
+        self.setMinimumSize(1240, 780)
+        self.resize(1540, 940)
 
         self.worker = None
         self.recording_worker = None
@@ -460,142 +314,283 @@ class GiaWindow(QMainWindow):
 
     def build_interface(self):
         central = QWidget()
+        central.setObjectName("giaRoot")
         central.setStyleSheet(
-            f"background-color: {COLORS['background']};"
+            f"QWidget#giaRoot {{ background-color: {COLORS['background']}; }}"
         )
         self.setCentralWidget(central)
 
         main_layout = QVBoxLayout(central)
-        main_layout.setContentsMargins(28, 22, 28, 22)
-        main_layout.setSpacing(18)
-
+        main_layout.setContentsMargins(20, 16, 20, 18)
+        main_layout.setSpacing(14)
         main_layout.addWidget(self.create_header())
 
         workspace = QHBoxLayout()
-        workspace.setSpacing(16)
-        workspace.addWidget(self.create_gia_panel(), 0)
+        workspace.setSpacing(14)
 
-        conversation_column = QVBoxLayout()
-        conversation_column.setSpacing(14)
-        conversation_column.addWidget(self.create_chat_area(), 1)
-        conversation_column.addWidget(self.create_input_panel(), 0)
-        workspace.addLayout(conversation_column, 1)
+        self.left_hud = self.create_left_hud()
+        self.left_hud.setFixedWidth(224)
+        workspace.addWidget(self.left_hud, 0)
+
+        centre_column = QVBoxLayout()
+        centre_column.setSpacing(12)
+        centre_column.addWidget(self.create_model_stage(), 3)
+        centre_column.addWidget(self.create_chat_area(), 2)
+        centre_column.addWidget(self.create_input_panel(), 0)
+        workspace.addLayout(centre_column, 1)
+
+        self.right_hud = self.create_right_hud()
+        self.right_hud.setFixedWidth(236)
+        workspace.addWidget(self.right_hud, 0)
 
         main_layout.addLayout(workspace, 1)
 
-    # --------------------------------------------------
-    # GIA PERSONALITY PANEL
+        # --------------------------------------------------
+    # LEFT AND RIGHT JARVIS-STYLE HUD PANELS
     # --------------------------------------------------
 
-    def create_gia_panel(self):
+    def create_hud_panel(self, title, subtitle):
         panel = QFrame()
-        panel.setObjectName("giaPersonalityPanel")
-        panel.setFixedWidth(286)
-        panel.setStyleSheet("""
-            QFrame#giaPersonalityPanel {
-                background-color: #071619;
-                border: 1px solid #1B4544;
-                border-radius: 22px;
-            }
+        panel.setObjectName("hudPanel")
+        panel.setStyleSheet(f"""
+            QFrame#hudPanel {{
+                background: {COLORS['surface']};
+                border: 1px solid {COLORS['border']};
+                border-radius: 18px;
+            }}
         """)
-
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(12, 14, 12, 14)
-        layout.setSpacing(10)
+        layout.setContentsMargins(14, 16, 14, 16)
+        layout.setSpacing(12)
 
-        # Gia's sculpture occupies the upper part of the side panel.
-        self.avatar = GiaAvatar()
-        layout.addWidget(self.avatar, 1)
+        title_label = QLabel(title)
+        title_label.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
+        title_label.setStyleSheet(
+            f"color: {COLORS['forest']}; letter-spacing: 1.5px; border: none;"
+        )
+        subtitle_label = QLabel(subtitle)
+        subtitle_label.setFont(QFont("Segoe UI", 8))
+        subtitle_label.setStyleSheet(
+            f"color: {COLORS['muted']}; border: none;"
+        )
+        layout.addWidget(title_label)
+        layout.addWidget(subtitle_label)
 
         divider = QFrame()
         divider.setFixedHeight(1)
-        divider.setStyleSheet("background: #1D4140; border: none;")
-        layout.addWidget(divider)
-
-        workspace_title = QLabel("PERSONAL WORKSPACE")
-        workspace_title.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
-        workspace_title.setStyleSheet(
-            "color: #83BFAF; letter-spacing: 1.4px; border: none;"
+        divider.setStyleSheet(
+            f"background: {COLORS['border']}; border: none;"
         )
-        layout.addWidget(workspace_title)
+        layout.addWidget(divider)
+        return panel, layout
 
-        def workspace_tile(title, description):
-            tile = QFrame()
-            tile.setStyleSheet("""
-                QFrame {
-                    background: #102629;
-                    border: 1px solid #1B3D3F;
-                    border-radius: 11px;
-                }
-            """)
-            tile_layout = QVBoxLayout(tile)
-            tile_layout.setContentsMargins(10, 8, 8, 8)
-            tile_layout.setSpacing(2)
+    def create_hud_card(self, title, detail, value=None):
+        card = QFrame()
+        card.setObjectName("hudCard")
+        card.setStyleSheet(f"""
+            QFrame#hudCard {{
+                background: {COLORS['surface_soft']};
+                border: 1px solid {COLORS['border']};
+                border-radius: 12px;
+            }}
+        """)
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(11, 9, 11, 9)
+        card_layout.setSpacing(4)
 
-            title_label = QLabel(title)
-            title_label.setFont(QFont("Segoe UI", 9, QFont.Weight.DemiBold))
-            title_label.setStyleSheet("color: #D9F5ED; border: none;")
+        title_label = QLabel(title.upper())
+        title_label.setFont(QFont("Segoe UI", 7, QFont.Weight.Bold))
+        title_label.setStyleSheet(
+            f"color: {COLORS['muted']}; letter-spacing: 1px; border: none;"
+        )
+        detail_label = QLabel(detail)
+        detail_label.setWordWrap(True)
+        detail_label.setFont(QFont("Segoe UI", 9))
+        detail_label.setStyleSheet(
+            f"color: {COLORS['text']}; border: none;"
+        )
+        card_layout.addWidget(title_label)
+        card_layout.addWidget(detail_label)
 
-            description_label = QLabel(description)
-            description_label.setFont(QFont("Segoe UI", 7))
-            description_label.setStyleSheet("color: #82A69D; border: none;")
+        if value:
+            value_label = QLabel(value)
+            value_label.setFont(QFont("Segoe UI", 8, QFont.Weight.DemiBold))
+            value_label.setStyleSheet(
+                f"color: {COLORS['forest']}; border: none;"
+            )
+            card_layout.addWidget(value_label)
+        return card
 
-            tile_layout.addWidget(title_label)
-            tile_layout.addWidget(description_label)
-            return tile
+    def create_left_hud(self):
+        panel, layout = self.create_hud_panel(
+            "SYSTEM OVERVIEW", "GIA DESKTOP / COMMAND DECK"
+        )
+        self.left_activity_label = QLabel("Standing by")
+        self.left_activity_label.setWordWrap(True)
+        self.left_activity_label.setFont(QFont("Segoe UI", 9))
+        self.left_activity_label.setStyleSheet(
+            f"color: {COLORS['text']}; border: none;"
+        )
 
-        row_one = QHBoxLayout()
-        row_one.setSpacing(8)
-        row_one.addWidget(workspace_tile("My Day", "Daily overview"), 1)
-        row_one.addWidget(workspace_tile("Reminders", "Things to remember"), 1)
-
-        row_two = QHBoxLayout()
-        row_two.setSpacing(8)
-        row_two.addWidget(workspace_tile("Quick Notes", "Saved thoughts"), 1)
-        row_two.addWidget(workspace_tile("My Files", "Personal documents"), 1)
-
-        layout.addLayout(row_one)
-        layout.addLayout(row_two)
+        layout.addWidget(self.create_hud_card(
+            "Runtime", "Desktop assistant session", "INITIALIZED"
+        ))
+        activity_card = self.create_hud_card(
+            "Current activity", "Waiting for your next instruction"
+        )
+        activity_card.layout().addWidget(self.left_activity_label)
+        layout.addWidget(activity_card)
+        layout.addWidget(self.create_hud_card(
+            "Workspace", "My Day · Reminders · Quick Notes · Files"
+        ))
+        layout.addWidget(self.create_hud_card(
+            "Interaction", "Text, image input and push-to-talk"
+        ))
+        layout.addStretch()
+        footer = QLabel("LOCAL INTERFACE  /  READY")
+        footer.setFont(QFont("Segoe UI", 7, QFont.Weight.DemiBold))
+        footer.setStyleSheet(
+            f"color: {COLORS['muted']}; letter-spacing: 1px; border: none;"
+        )
+        layout.addWidget(footer)
         return panel
+
+    def create_right_hud(self):
+        panel, layout = self.create_hud_panel(
+            "INTELLIGENCE", "VOICE / MEMORY / CONNECTIVITY"
+        )
+
+        self.right_status_label = QLabel("IDLE")
+        self.right_status_label.setFont(QFont("Segoe UI", 11, QFont.Weight.Bold))
+        self.right_status_label.setStyleSheet(
+            f"color: {COLORS['forest']}; border: none;"
+        )
+        status_card = self.create_hud_card(
+            "Gia status", "Current assistant activity"
+        )
+        status_card.layout().addWidget(self.right_status_label)
+        layout.addWidget(status_card)
+
+        layout.addWidget(self.create_hud_card(
+            "Intelligence", "Gemini cloud model", "ON-DEMAND"
+        ))
+        layout.addWidget(self.create_hud_card(
+            "Voice system", "Speech input and spoken responses", "READY"
+        ))
+        layout.addWidget(self.create_hud_card(
+            "Memory", "Conversation history stored on this device", "LOCAL"
+        ))
+        layout.addWidget(self.create_hud_card(
+            "Controls", "Clear chat · Attach image · Microphone"
+        ))
+        layout.addStretch()
+        footer = QLabel("GIA  /  PERSONAL AI")
+        footer.setFont(QFont("Segoe UI", 7, QFont.Weight.DemiBold))
+        footer.setStyleSheet(
+            f"color: {COLORS['muted']}; letter-spacing: 1px; border: none;"
+        )
+        layout.addWidget(footer)
+        return panel
+
+    def create_model_stage(self):
+        stage = QFrame()
+        stage.setObjectName("modelStage")
+        stage.setMinimumHeight(285)
+        stage.setStyleSheet(f"""
+            QFrame#modelStage {{
+                background: qlineargradient(
+                    x1:0, y1:0, x2:1, y2:1,
+                    stop:0 #08141C, stop:0.55 #0A1921, stop:1 #071117
+                );
+                border: 1px solid #1C4650;
+                border-radius: 22px;
+            }}
+        """)
+        layout = QVBoxLayout(stage)
+        layout.setContentsMargins(20, 16, 20, 14)
+        layout.setSpacing(8)
+
+        top_row = QHBoxLayout()
+        model_title = QLabel("GIA CORE")
+        model_title.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
+        model_title.setStyleSheet(
+            "color: #7DE9D3; letter-spacing: 2px; border: none;"
+        )
+        top_row.addWidget(model_title)
+        top_row.addStretch()
+        self.model_status_label = QLabel("IDLE")
+        self.model_status_label.setFont(
+            QFont("Segoe UI", 8, QFont.Weight.Bold)
+        )
+        self.model_status_label.setStyleSheet(
+            "color: #8CA9B2; border: none; letter-spacing: 1px;"
+        )
+        top_row.addWidget(self.model_status_label)
+        layout.addLayout(top_row)
+
+        layout.addStretch(1)
+        reserved_label = QLabel("3D MODEL SPACE")
+        reserved_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        reserved_label.setFont(QFont("Segoe UI", 9, QFont.Weight.DemiBold))
+        reserved_label.setStyleSheet(
+            "color: #47747A; letter-spacing: 3px; border: none;"
+        )
+        layout.addWidget(reserved_label)
+        description = QLabel("Reserved for Gia's future holographic model")
+        description.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        description.setFont(QFont("Segoe UI", 8))
+        description.setStyleSheet(
+            "color: #49636B; border: none;"
+        )
+        layout.addWidget(description)
+        layout.addStretch(1)
+        return stage
 
     # HEADER
     # --------------------------------------------------
 
     def create_header(self):
         header = QFrame()
-        header.setStyleSheet(
-            f"""
-            QFrame {{
-                background-color: {COLORS['surface']};
+        header.setObjectName("mainHeader")
+        header.setStyleSheet(f"""
+            QFrame#mainHeader {{
+                background: {COLORS['surface']};
                 border: 1px solid {COLORS['border']};
-                border-radius: 18px;
+                border-radius: 16px;
             }}
-            """
-        )
+        """)
 
         layout = QHBoxLayout(header)
-        layout.setContentsMargins(22, 16, 22, 16)
+        layout.setContentsMargins(20, 11, 20, 11)
 
         identity = QVBoxLayout()
-        identity.setSpacing(3)
+        identity.setSpacing(1)
 
-        name = QLabel("Gia")
-        name.setFont(QFont("Segoe UI", 23, QFont.Weight.Bold))
+        name = QLabel("GIA")
+        name.setFont(QFont("Segoe UI", 21, QFont.Weight.Bold))
         name.setStyleSheet(
-            f"color: {COLORS['forest']}; border: none;"
+            f"color: {COLORS['forest']}; border: none; letter-spacing: 2px;"
         )
 
-        subtitle = QLabel("YOUR PERSONAL AI ASSISTANT")
-        subtitle.setFont(QFont("Segoe UI", 9, QFont.Weight.DemiBold))
+        subtitle = QLabel("PERSONAL AI  /  DESKTOP COMMAND INTERFACE")
+        subtitle.setFont(QFont("Segoe UI", 8, QFont.Weight.DemiBold))
         subtitle.setStyleSheet(
-            f"color: {COLORS['muted']}; letter-spacing: 2px; border: none;"
+            f"color: {COLORS['muted']}; letter-spacing: 1.4px; border: none;"
         )
 
         identity.addWidget(name)
         identity.addWidget(subtitle)
-
         layout.addLayout(identity)
         layout.addStretch()
+
+        system_tag = QLabel("GIA SYSTEM  •  READY")
+        system_tag.setFont(QFont("Segoe UI", 8, QFont.Weight.DemiBold))
+        system_tag.setStyleSheet(
+            f"color: {COLORS['forest']}; background: {COLORS['surface_soft']}; "
+            f"border: 1px solid {COLORS['border']}; border-radius: 9px; "
+            "padding: 7px 11px;"
+        )
+        layout.addWidget(system_tag)
         return header
 
     # CHAT AREA
@@ -693,7 +688,7 @@ class GiaWindow(QMainWindow):
         row.setSpacing(8)
 
         bubble = QFrame()
-        bubble.setMaximumWidth(650)
+        bubble.setMaximumWidth(980)
 
         bubble_layout = QVBoxLayout(bubble)
         bubble_layout.setContentsMargins(16, 11, 16, 11)
@@ -1045,8 +1040,20 @@ class GiaWindow(QMainWindow):
     # --------------------------------------------------
 
     def set_status(self, status):
-        # Activity is expressed through Gia's animated sculpture, not text badges.
-        self.avatar.set_state(status)
+        normalized = status.upper()
+        if hasattr(self, "model_status_label"):
+            self.model_status_label.setText(normalized)
+        if hasattr(self, "right_status_label"):
+            self.right_status_label.setText(normalized)
+        if hasattr(self, "left_activity_label"):
+            activity = {
+                "IDLE": "Waiting for your next instruction",
+                "LISTENING": "Microphone is listening",
+                "TRANSCRIBING": "Converting speech to text",
+                "THINKING": "Processing your request",
+                "SPEAKING": "Speaking the response",
+            }.get(normalized, status)
+            self.left_activity_label.setText(activity)
 
     def set_busy(self, busy):
         self.message_input.setEnabled(not busy)
