@@ -1137,14 +1137,18 @@ class GiaWindow(QMainWindow):
         self.mic_button.setToolTip("Start voice recording")
         self.mic_button.setAccessibleName("Start voice recording")
         self.mic_button.setStyleSheet(f"""
-            QToolButton {
+            QToolButton {{
                 background-color: {COLORS['surface_soft']};
                 border: none;
                 border-radius: 12px;
-            }
-            QToolButton:hover { background-color: {COLORS['border']}; }
+            }}
+            QToolButton:hover {{ background-color: {COLORS['border']}; }}
         """)
         self.set_status("Idle")
+
+        if self._close_when_worker_finishes:
+            self._close_when_worker_finishes = False
+            QTimer.singleShot(0, self.close)
 
     # --------------------------------------------------
     # WORKER MANAGEMENT
@@ -1187,6 +1191,17 @@ class GiaWindow(QMainWindow):
     # --------------------------------------------------
 
     def closeEvent(self, event):
+        recording_active = (
+            self.recording_worker is not None
+            and self.recording_worker.isRunning()
+        )
+        if recording_active:
+            self._close_when_worker_finishes = True
+            self.recording_worker.stop_recording()
+            self.setWindowTitle("Gia — Stopping recording…")
+            event.ignore()
+            return
+
         if self.is_worker_running():
             # Network calls cannot be safely force-killed. Keep the window
             # responsive and close automatically when the worker has cleaned up.
