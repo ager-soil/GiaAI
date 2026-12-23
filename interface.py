@@ -1,20 +1,18 @@
-
 import sys
 
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QApplication,
-    QMainWindow,
-    QWidget,
-    QVBoxLayout,
+    QFrame,
     QHBoxLayout,
     QLabel,
-    QPushButton,
     QLineEdit,
-    QFrame,
+    QMainWindow,
+    QPushButton,
     QScrollArea,
-    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
 )
 
 
@@ -33,35 +31,59 @@ COLORS = {
     "muted": "#829389",
     "border": "#DCE7DC",
     "user_bubble": "#E5F0E5",
+    "thinking": "#A87935",
+    "speaking": "#527CBA",
 }
 
 
 # --------------------------------------------------
-# GIA AI WORKER
-# Runs Gemini without freezing the interface
+# BACKGROUND WORKER
+# Runs listening, Gemini and speech away from the UI.
 # --------------------------------------------------
 
-class AIWorker(QThread):
-
+class GiaWorker(QThread):
+    status_changed = Signal(str)
+    user_message_received = Signal(str)
     response_received = Signal(str)
     error_occurred = Signal(str)
 
-    def __init__(self, message):
+    def __init__(self, mode, message=""):
         super().__init__()
+        self.mode = mode
         self.message = message
 
     def run(self):
         try:
-            # Import Gia's existing brain function
-            from Gia import think
+            # Import only inside the worker. This keeps the GUI
+            # independent from Gia's microphone and API startup.
+            from Gia import listen, think, speak
 
-            # Get Gemini's response
-            answer = think(self.message)
+            if self.mode == "voice":
+                self.status_changed.emit("Listening")
+                user_text = listen()
 
-            self.response_received.emit(answer)
+                if not user_text or not user_text.strip():
+                    raise RuntimeError("I couldn't hear any speech. Please try again.")
+
+                user_text = user_text.strip()
+                self.user_message_received.emit(user_text)
+            else:
+                user_text = self.message.strip()
+
+            self.status_changed.emit("Thinking")
+            answer = think(user_text)
+
+            if not answer or not answer.strip():
+                raise RuntimeError("Gia received an empty response from Gemini.")
+
+            self.response_received.emit(answer.strip())
+
+            self.status_changed.emit("Speaking")
+            speak(answer.strip())
 
         except Exception as error:
             self.error_occurred.emit(str(error))
+
 
 # --------------------------------------------------
 # MAIN WINDOW
@@ -76,7 +98,7 @@ class GiaWindow(QMainWindow):
         self.setMinimumSize(850, 600)
         self.resize(1100, 750)
 
-        self.current_status = "Idle"
+        self.worker = None
 
         self.build_interface()
         self.set_status("Idle")
@@ -86,7 +108,6 @@ class GiaWindow(QMainWindow):
     # --------------------------------------------------
 
     def build_interface(self):
-
         central = QWidget()
         central.setStyleSheet(
             f"background-color: {COLORS['background']};"
@@ -97,16 +118,9 @@ class GiaWindow(QMainWindow):
         main_layout.setContentsMargins(28, 22, 28, 22)
         main_layout.setSpacing(18)
 
-        # Header
         main_layout.addWidget(self.create_header())
-
-        # Main conversation area
         main_layout.addWidget(self.create_chat_area(), 1)
-
-        # Voice controls
         main_layout.addWidget(self.create_voice_panel())
-
-        # Message input
         main_layout.addWidget(self.create_input_panel())
 
     # --------------------------------------------------
@@ -114,7 +128,6 @@ class GiaWindow(QMainWindow):
     # --------------------------------------------------
 
     def create_header(self):
-
         header = QFrame()
         header.setStyleSheet(
             f"""
@@ -134,7 +147,9 @@ class GiaWindow(QMainWindow):
 
         name = QLabel("Gia")
         name.setFont(QFont("Segoe UI", 23, QFont.Weight.Bold))
-        name.setStyleSheet(f"color: {COLORS['forest']}; border: none;")
+        name.setStyleSheet(
+            f"color: {COLORS['forest']}; border: none;"
+        )
 
         subtitle = QLabel("YOUR PERSONAL AI ASSISTANT")
         subtitle.setFont(QFont("Segoe UI", 9, QFont.Weight.DemiBold))
@@ -148,16 +163,7 @@ class GiaWindow(QMainWindow):
         self.status_label = QLabel("● IDLE")
         self.status_label.setFont(QFont("Segoe UI", 10, QFont.Weight.Bold))
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.status_label.setMinimumWidth(115)
-        self.status_label.setStyleSheet(
-            f"""
-            color: {COLORS['forest']};
-            background-color: {COLORS['surface_soft']};
-            border: none;
-            border-radius: 12px;
-            padding: 10px 14px;
-            """
-        )
+        self.status_label.setMinimumWidth(125)
 
         layout.addLayout(identity)
         layout.addStretch()
@@ -170,7 +176,6 @@ class GiaWindow(QMainWindow):
     # --------------------------------------------------
 
     def create_chat_area(self):
-
         container = QFrame()
         container.setStyleSheet(
             f"""
@@ -195,7 +200,9 @@ class GiaWindow(QMainWindow):
         self.chat_scroll = QScrollArea()
         self.chat_scroll.setWidgetResizable(True)
         self.chat_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.chat_scroll.setStyleSheet("background: transparent; border: none;")
+        self.chat_scroll.setStyleSheet(
+            "background: transparent; border: none;"
+        )
 
         self.chat_content = QWidget()
         self.chat_content.setStyleSheet("background: transparent;")
@@ -221,7 +228,6 @@ class GiaWindow(QMainWindow):
     # --------------------------------------------------
 
     def add_message(self, sender, message):
-
         row = QHBoxLayout()
         row.setSpacing(8)
 
@@ -233,9 +239,7 @@ class GiaWindow(QMainWindow):
         bubble_layout.setSpacing(5)
 
         sender_label = QLabel(sender.upper())
-        sender_label.setFont(
-            QFont("Segoe UI", 8, QFont.Weight.Bold)
-        )
+        sender_label.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
 
         message_label = QLabel(message)
         message_label.setWordWrap(True)
@@ -262,7 +266,6 @@ class GiaWindow(QMainWindow):
             )
             row.addStretch()
             row.addWidget(bubble)
-
         else:
             bubble.setStyleSheet(
                 f"""
@@ -284,9 +287,9 @@ class GiaWindow(QMainWindow):
 
         bubble_layout.addWidget(sender_label)
         bubble_layout.addWidget(message_label)
-
         self.chat_layout.addLayout(row)
 
+        # Scroll to the newest message after the layout updates.
         self.chat_scroll.verticalScrollBar().setValue(
             self.chat_scroll.verticalScrollBar().maximum()
         )
@@ -296,7 +299,6 @@ class GiaWindow(QMainWindow):
     # --------------------------------------------------
 
     def create_voice_panel(self):
-
         panel = QFrame()
         panel.setStyleSheet(
             f"""
@@ -321,9 +323,7 @@ class GiaWindow(QMainWindow):
             f"color: {COLORS['forest']}; border: none;"
         )
 
-        self.voice_description = QLabel(
-            "Gia is ready to listen"
-        )
+        self.voice_description = QLabel("Gia is ready to listen")
         self.voice_description.setFont(QFont("Segoe UI", 9))
         self.voice_description.setStyleSheet(
             f"color: {COLORS['muted']}; border: none;"
@@ -348,12 +348,12 @@ class GiaWindow(QMainWindow):
             QPushButton:hover {{
                 background-color: {COLORS['teal']};
             }}
-            QPushButton:pressed {{
+            QPushButton:disabled {{
                 background-color: {COLORS['sage']};
             }}
             """
         )
-        self.mic_button.clicked.connect(self.toggle_voice)
+        self.mic_button.clicked.connect(self.start_voice)
 
         layout.addLayout(voice_info)
         layout.addStretch()
@@ -362,11 +362,10 @@ class GiaWindow(QMainWindow):
         return panel
 
     # --------------------------------------------------
-    # INPUT PANEL
+    # MESSAGE INPUT
     # --------------------------------------------------
 
     def create_input_panel(self):
-
         panel = QFrame()
         panel.setStyleSheet(
             f"""
@@ -416,9 +415,12 @@ class GiaWindow(QMainWindow):
             QPushButton:hover {{
                 background-color: {COLORS['forest']};
             }}
+            QPushButton:disabled {{
+                background-color: {COLORS['sage']};
+            }}
             """
         )
-        send_button.clicked.connect(self.send_message)
+        self.send_button.clicked.connect(self.send_message)
 
         layout.addWidget(self.message_input, 1)
         layout.addWidget(self.send_button)
@@ -426,22 +428,18 @@ class GiaWindow(QMainWindow):
         return panel
 
     # --------------------------------------------------
-    # STATUS MANAGEMENT
+    # STATUS AND BUSY STATE
     # --------------------------------------------------
 
     def set_status(self, status):
-
-        self.current_status = status
-
         status_styles = {
             "Idle": (COLORS["forest"], "● IDLE"),
             "Listening": (COLORS["teal"], "● LISTENING"),
-            "Thinking": ("#A87935", "● THINKING"),
-            "Speaking": ("#527CBA", "● SPEAKING"),
+            "Thinking": (COLORS["thinking"], "● THINKING"),
+            "Speaking": (COLORS["speaking"], "● SPEAKING"),
         }
 
         color, label = status_styles[status]
-
         self.status_label.setText(label)
         self.status_label.setStyleSheet(
             f"""
@@ -459,103 +457,91 @@ class GiaWindow(QMainWindow):
             "Thinking": "Gia is processing your request...",
             "Speaking": "Gia is responding...",
         }
-
         self.voice_description.setText(descriptions[status])
 
+    def set_busy(self, busy):
+        self.message_input.setEnabled(not busy)
+        self.send_button.setEnabled(not busy)
+        self.mic_button.setEnabled(not busy)
+
+        if busy:
+            self.mic_button.setText("Gia is working...")
+        else:
+            self.mic_button.setText("🎙  Start listening")
+
     # --------------------------------------------------
-    # BUTTON ACTIONS — TEMPORARY UI PREVIEW
+    # START TEXT CONVERSATION
     # --------------------------------------------------
 
-   
-def send_message(self):
+    def send_message(self):
+        message = self.message_input.text().strip()
 
-    message = self.message_input.text().strip()
+        if not message or self.is_worker_running():
+            return
 
-    if not message:
-        return
+        self.add_message("You", message)
+        self.message_input.clear()
+        self.start_worker("text", message)
 
-    # Prevent another request while Gia is busy
-    if hasattr(self, "worker") and self.worker.isRunning():
-        return
+    # --------------------------------------------------
+    # START VOICE CONVERSATION
+    # --------------------------------------------------
 
-    self.add_message("You", message)
-    self.message_input.clear()
+    def start_voice(self):
+        if self.is_worker_running():
+            return
 
-    self.message_input.setEnabled(False)
-    self.send_button.setEnabled(False)
+        self.start_worker("voice")
 
-    self.set_status("Thinking")
+    # --------------------------------------------------
+    # WORKER MANAGEMENT
+    # --------------------------------------------------
 
-    # Start Gemini in a background thread
-    self.worker = AIWorker(message)
+    def is_worker_running(self):
+        return self.worker is not None and self.worker.isRunning()
 
-    self.worker.response_received.connect(self.on_ai_response)
-    self.worker.error_occurred.connect(self.on_ai_error)
+    def start_worker(self, mode, message=""):
+        self.set_busy(True)
 
-    self.worker.start()
+        self.worker = GiaWorker(mode, message)
+        self.worker.status_changed.connect(self.set_status)
+        self.worker.user_message_received.connect(
+            lambda text: self.add_message("You", text)
+        )
+        self.worker.response_received.connect(
+            lambda answer: self.add_message("Gia", answer)
+        )
+        self.worker.error_occurred.connect(self.on_ai_error)
+        self.worker.finished.connect(self.on_worker_finished)
+        self.worker.start()
 
-
-def on_ai_response(self, answer):
-
-    self.add_message("Gia", answer)
-
-    self.set_status("Idle")
-
-    self.message_input.setEnabled(True)
-    self.send_button.setEnabled(True)
-
-    self.message_input.setFocus()
-
-
-def on_ai_error(self, error):
-
-    self.add_message(
-        "Gia",
-        f"Sorry sir, something went wrong: {error}"
-    )
-
-    self.set_status("Idle")
-
-    self.message_input.setEnabled(True)
-    self.send_button.setEnabled(True)
-
-    self.message_input.setFocus()
-
-
-    def toggle_voice(self):
-
-        # Actual microphone connection will be added next.
-        self.set_status("Listening")
-        self.mic_button.setText("Listening...")
-
+    def on_ai_error(self, error):
         self.add_message(
             "Gia",
-            "Voice controls are ready. Microphone integration is coming next."
+            f"Sorry sir, something went wrong: {error}"
         )
 
+    def on_worker_finished(self):
         self.set_status("Idle")
-        self.mic_button.setText("🎙  Start listening")
+        self.set_busy(False)
+        self.worker = None
+        self.message_input.setFocus()
 
     # --------------------------------------------------
-    # MICROPHONE BUTTON — TEMPORARY
+    # WINDOW CLOSE
     # --------------------------------------------------
 
-    def toggle_voice(self):
+    def closeEvent(self, event):
+        if self.is_worker_running():
+            self.worker.wait()
+        event.accept()
 
-        self.add_message(
-            "Gia",
-            "Voice integration is coming next, sir."
-        )
-
-        self.set_status("Idle")
-        self.mic_button.setText("🎙  Start listening")
 
 # --------------------------------------------------
 # APPLICATION ENTRY POINT
 # --------------------------------------------------
 
 if __name__ == "__main__":
-
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
 
