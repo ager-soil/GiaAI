@@ -32,7 +32,7 @@ while(fp.length/3<16000&&tries<200000){tries++;const x=-.57+fr()*1.14,y=-.82+fr(
 const face=points(fp,fc,.0135,.86);headGroup.add(face.object);const faceParticleMaterial=face.material,faceParticles=face.object;
 const features=new THREE.Group();headGroup.add(features);
 curve(features,[[-.51,.28,.49],[-.37,.33,.53],[-.22,.29,.53]],180,.025,2001,ice,cyan,.018);
-curve(features,[[.22,.29,.53],[.37,.33,.53],[.51,.28,.49]],100,.025,2002,ice,cyan,.018);
+curve(features,[[.22,.29,.53],[.37,.33,.53],[.51,.28,.49]],180,.025,2002,ice,cyan,.018);
 const eyeL=curve(features,[[-.49,.13,.53],[-.36,.10,.56],[-.22,.13,.53]],260,.018,2003,ice,teal,.021);
 const eyeR=curve(features,[[.22,.13,.53],[.36,.10,.56],[.49,.13,.53]],260,.018,2004,ice,teal,.021);
 ellipsoid(features,180,.055,.055,.035,-.355,.115,.565,2011,0x2cdbed,ice,.019,true);
