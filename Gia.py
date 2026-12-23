@@ -2,13 +2,13 @@ import base64
 import io
 import os
 import sqlite3
+import tempfile
 from pathlib import Path
 from datetime import datetime, timezone
 from contextlib import contextmanager
 
 from dotenv import load_dotenv
 from google import genai
-from google.genai import types
 
 
 load_dotenv()
@@ -174,18 +174,42 @@ def listen():
     wav = io.BytesIO()
     sf.write(wav, audio, 16000, format="WAV")
 
-    response = get_client().models.generate_content(
-        model=TRANSCRIPTION_MODEL,
-        contents=[
-            types.Part.from_bytes(
-                data=wav.getvalue(),
-                mime_type="audio/wav"
-            )
-        ]
-    )
+    temp_path = None
+    uploaded_file = None
 
-    transcript = getattr(response, "text", None) or ""
-    return transcript.strip()
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp_file:
+            temp_file.write(wav.getvalue())
+            temp_path = temp_file.name
+
+        api_client = get_client()
+        uploaded_file = api_client.files.upload(file=temp_path)
+
+        interaction = api_client.interactions.create(
+            model=TRANSCRIPTION_MODEL,
+            input=[{
+                "type": "audio",
+                "uri": uploaded_file.uri,
+                "mime_type": getattr(uploaded_file, "mime_type", None) or "audio/wav"
+            }]
+        )
+
+        transcript = getattr(interaction, "output_text", None) or ""
+        return transcript.strip()
+
+    finally:
+        if uploaded_file is not None:
+            try:
+                get_client().files.delete(name=uploaded_file.name)
+            except Exception:
+                # The transcription result should not be lost because cleanup failed.
+                pass
+
+        if temp_path:
+            try:
+                os.unlink(temp_path)
+            except FileNotFoundError:
+                pass
 
 
 def think(text):
