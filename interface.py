@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QVBoxLayout,
     QWidget,
+    QGraphicsDropShadowEffect,
 )
 
 
@@ -290,8 +291,16 @@ class GiaWindow(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("Gia — Personal AI Assistant")
-        self.setMinimumSize(1240, 760)
-        self.resize(1540, 940)
+        self.setMinimumSize(1080, 640)
+        screen = QApplication.primaryScreen()
+        available = screen.availableGeometry() if screen else None
+        if available:
+            self.resize(
+                min(1540, max(1080, available.width() - 40)),
+                min(900, max(640, available.height() - 80))
+            )
+        else:
+            self.resize(1440, 820)
 
         self.worker = None
         self.recording_worker = None
@@ -316,21 +325,27 @@ class GiaWindow(QMainWindow):
         central = QWidget()
         central.setObjectName("giaRoot")
         central.setStyleSheet(
-            f"QWidget#giaRoot {{ background-color: {COLORS['background']}; }}"
+            f"""QWidget#giaRoot {{
+                background: qradialgradient(
+                    cx:0.52, cy:0.42, radius:1.15,
+                    fx:0.52, fy:0.42,
+                    stop:0 #0B1B24, stop:0.58 #071119, stop:1 #03080D
+                );
+            }}"""
         )
         self.setCentralWidget(central)
 
         main_layout = QVBoxLayout(central)
-        main_layout.setContentsMargins(20, 16, 20, 18)
-        main_layout.setSpacing(14)
+        main_layout.setContentsMargins(14, 12, 14, 12)
+        main_layout.setSpacing(10)
         main_layout.addWidget(self.create_header())
 
         workspace = QHBoxLayout()
-        workspace.setSpacing(14)
+        workspace.setSpacing(10)
 
         # Left rail: System Overview first, Intelligence directly below.
         left_column = QVBoxLayout()
-        left_column.setSpacing(12)
+        left_column.setSpacing(9)
         self.left_hud = self.create_left_hud()
         self.intelligence_panel = self.create_intelligence_panel()
         left_column.addWidget(self.left_hud, 1)
@@ -338,19 +353,16 @@ class GiaWindow(QMainWindow):
 
         left_container = QWidget()
         left_container.setLayout(left_column)
-        left_container.setFixedWidth(232)
+        left_container.setFixedWidth(248)
         workspace.addWidget(left_container, 0)
 
-        # Main conversation takes the full centre height; composer stays visible.
-        centre_column = QVBoxLayout()
-        centre_column.setSpacing(12)
-        centre_column.addWidget(self.create_chat_area(), 1)
-        centre_column.addWidget(self.create_input_panel(), 0)
-        workspace.addLayout(centre_column, 1)
+        # Conversation history and composer share one bounded panel.
+        # Only the history scrolls, so the composer cannot fall below the taskbar.
+        workspace.addWidget(self.create_chat_area(), 1)
 
         # Right rail: model space above upcoming files, events and integrations.
         self.right_hud = self.create_right_hud()
-        self.right_hud.setFixedWidth(292)
+        self.right_hud.setFixedWidth(280)
         workspace.addWidget(self.right_hud, 0)
 
         main_layout.addLayout(workspace, 1)
@@ -364,24 +376,32 @@ class GiaWindow(QMainWindow):
         panel.setObjectName("hudPanel")
         panel.setStyleSheet(f"""
             QFrame#hudPanel {{
-                background: {COLORS['surface']};
-                border: 1px solid {COLORS['border']};
+                background: qlineargradient(
+                    x1:0, y1:0, x2:1, y2:1,
+                    stop:0 #10232D, stop:0.55 #0A1720, stop:1 #08131B
+                );
+                border: 1px solid #28505B;
                 border-radius: 18px;
             }}
         """)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(14, 16, 14, 16)
-        layout.setSpacing(12)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
+        glow = QGraphicsDropShadowEffect(panel)
+        glow.setBlurRadius(22)
+        glow.setOffset(0, 0)
+        glow.setColor(QColor(35, 205, 177, 34))
+        panel.setGraphicsEffect(glow)
 
         title_label = QLabel(title)
         title_label.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
         title_label.setStyleSheet(
-            f"color: {COLORS['forest']}; letter-spacing: 1.5px; border: none;"
+            "color: #8AF5DF; letter-spacing: 1.7px; border: none;"
         )
         subtitle_label = QLabel(subtitle)
         subtitle_label.setFont(QFont("Segoe UI", 8))
         subtitle_label.setStyleSheet(
-            f"color: {COLORS['muted']}; border: none;"
+            "color: #A1BAC3; border: none;"
         )
         layout.addWidget(title_label)
         layout.addWidget(subtitle_label)
@@ -399,25 +419,29 @@ class GiaWindow(QMainWindow):
         card.setObjectName("hudCard")
         card.setStyleSheet(f"""
             QFrame#hudCard {{
-                background: {COLORS['surface_soft']};
-                border: 1px solid {COLORS['border']};
+                background: qlineargradient(
+                    x1:0, y1:0, x2:1, y2:0,
+                    stop:0 #142B35, stop:1 #0E202A
+                );
+                border: 1px solid #294A56;
                 border-radius: 12px;
             }}
         """)
         card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(11, 9, 11, 9)
+        card_layout.setContentsMargins(10, 8, 10, 8)
         card_layout.setSpacing(4)
+        card.setMinimumHeight(54)
 
         title_label = QLabel(title.upper())
-        title_label.setFont(QFont("Segoe UI", 7, QFont.Weight.Bold))
+        title_label.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
         title_label.setStyleSheet(
-            f"color: {COLORS['muted']}; letter-spacing: 1px; border: none;"
+            "color: #A7D9D5; letter-spacing: 1.1px; border: none;"
         )
         detail_label = QLabel(detail)
         detail_label.setWordWrap(True)
         detail_label.setFont(QFont("Segoe UI", 9))
         detail_label.setStyleSheet(
-            f"color: {COLORS['text']}; border: none;"
+            "color: #E5F3F3; border: none;"
         )
         card_layout.addWidget(title_label)
         card_layout.addWidget(detail_label)
@@ -426,7 +450,7 @@ class GiaWindow(QMainWindow):
             value_label = QLabel(value)
             value_label.setFont(QFont("Segoe UI", 8, QFont.Weight.DemiBold))
             value_label.setStyleSheet(
-                f"color: {COLORS['forest']}; border: none;"
+                "color: #78EBD5; border: none;"
             )
             card_layout.addWidget(value_label)
         return card
@@ -534,12 +558,17 @@ class GiaWindow(QMainWindow):
                     x1:0, y1:0, x2:1, y2:1,
                     stop:0 #08141C, stop:0.55 #0A1921, stop:1 #071117
                 );
-                border: 1px solid #1C4650;
+                border: 1px solid #34717B;
                 border-radius: 22px;
             }}
         """)
         layout = QVBoxLayout(stage)
-        layout.setContentsMargins(14, 13, 14, 13)
+        layout.setContentsMargins(12, 11, 12, 11)
+        glow = QGraphicsDropShadowEffect(stage)
+        glow.setBlurRadius(30)
+        glow.setOffset(0, 0)
+        glow.setColor(QColor(44, 220, 197, 48))
+        stage.setGraphicsEffect(glow)
         layout.setSpacing(7)
 
         top_row = QHBoxLayout()
@@ -629,19 +658,28 @@ class GiaWindow(QMainWindow):
 
     def create_chat_area(self):
         container = QFrame()
+        container.setObjectName("conversationPanel")
         container.setStyleSheet(
-            f"""
-            QFrame {{
-                background-color: {COLORS['surface']};
-                border: 1px solid {COLORS['border']};
+            """
+            QFrame#conversationPanel {
+                background: qlineargradient(
+                    x1:0, y1:0, x2:1, y2:1,
+                    stop:0 #0E1D27, stop:0.52 #09151E, stop:1 #0A1922
+                );
+                border: 1px solid #2B5662;
                 border-radius: 20px;
-            }}
+            }
             """
         )
+        panel_glow = QGraphicsDropShadowEffect(container)
+        panel_glow.setBlurRadius(26)
+        panel_glow.setOffset(0, 0)
+        panel_glow.setColor(QColor(28, 190, 170, 34))
+        container.setGraphicsEffect(panel_glow)
 
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(20, 16, 20, 16)
-        layout.setSpacing(10)
+        layout.setContentsMargins(16, 13, 16, 13)
+        layout.setSpacing(8)
 
         heading = QLabel("Conversation")
         heading.setFont(QFont("Segoe UI", 14, QFont.Weight.Bold))
@@ -651,7 +689,7 @@ class GiaWindow(QMainWindow):
 
         self.chat_scroll = QScrollArea()
         self.chat_scroll.setWidgetResizable(True)
-        self.chat_scroll.setMinimumHeight(240)
+        self.chat_scroll.setMinimumHeight(0)
         self.chat_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.chat_scroll.setStyleSheet(
             "background: transparent; border: none;"
@@ -690,6 +728,10 @@ class GiaWindow(QMainWindow):
         heading_row.addWidget(self.clear_chat_button)
         layout.addLayout(heading_row)
         layout.addWidget(self.chat_scroll, 1)
+
+        # Composer is docked inside the conversation frame, below the scroll area.
+        self.input_panel = self.create_input_panel()
+        layout.addWidget(self.input_panel, 0)
 
         # Restore recent conversation from Gia's local SQLite memory.
         try:
@@ -888,19 +930,28 @@ class GiaWindow(QMainWindow):
 
     def create_input_panel(self):
         panel = QFrame()
+        panel.setObjectName("messageComposer")
         panel.setStyleSheet(
-            f"""
-            QFrame {{
-                background-color: {COLORS['surface']};
-                border: 1px solid {COLORS['border']};
-                border-radius: 18px;
-            }}
+            """
+            QFrame#messageComposer {
+                background: qlineargradient(
+                    x1:0, y1:0, x2:1, y2:0,
+                    stop:0 #102631, stop:0.5 #0B1D27, stop:1 #102631
+                );
+                border: 1px solid #36717B;
+                border-radius: 16px;
+            }
             """
         )
+        composer_glow = QGraphicsDropShadowEffect(panel)
+        composer_glow.setBlurRadius(24)
+        composer_glow.setOffset(0, 0)
+        composer_glow.setColor(QColor(42, 220, 195, 58))
+        panel.setGraphicsEffect(composer_glow)
 
         outer = QVBoxLayout(panel)
-        outer.setContentsMargins(12, 10, 12, 10)
-        outer.setSpacing(8)
+        outer.setContentsMargins(10, 8, 10, 8)
+        outer.setSpacing(6)
 
         # Attachment preview appears only after an image is selected.
         self.attachment_preview = QWidget()
