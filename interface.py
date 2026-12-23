@@ -10,7 +10,6 @@ from PySide6.QtGui import (
     QLinearGradient, QRadialGradient, QPainterPath
 )
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -19,6 +18,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMessageBox,
     QToolButton,
     QScrollArea,
     QVBoxLayout,
@@ -56,6 +56,7 @@ MATERIAL_ICONS = {
     "mic": '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/>',
     "send": '<path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/>',
     "close": '<path d="m18 6-12 12M6 6l12 12"/>',
+    "clear": '<path d="M3 6h18M8 6V4h8v2m3 0-.9 14H5.9L5 6m4 4v7m6-7v7"/>',
 }
 
 
@@ -165,7 +166,7 @@ class GiaWorker(QThread):
                     return
 
                 batch_text = " ".join(pending_sentences).strip()
-                if force or len(pending_sentences) >= 3 or len(batch_text) >= 320:
+                if force or pending_sentences:
                     audio_queue.put(batch_text)
                     pending_sentences = []
 
@@ -279,17 +280,13 @@ class RecordingWorker(QThread):
 # Real-time 3D translucent wire-mesh sculpture rendered with OpenGL.
 # --------------------------------------------------
 
-class GiaAvatar(QOpenGLWidget):
-    """Animated, faceless glass-hologram bust rendered as real-time 3D geometry."""
-
+class GiaAvatar(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.state = "idle"
         self.phase = 0.0
-        self.setMinimumHeight(340)
-        self.setMinimumWidth(250)
-        self.setAutoFillBackground(False)
-        self.setUpdateBehavior(QOpenGLWidget.UpdateBehavior.PartialUpdate)
+        self.setMinimumHeight(300)
+        self.setMinimumWidth(220)
         self.animation_timer = QTimer(self)
         self.animation_timer.setInterval(33)
         self.animation_timer.timeout.connect(self.advance_animation)
@@ -300,226 +297,134 @@ class GiaAvatar(QOpenGLWidget):
         self.update()
 
     def advance_animation(self):
-        self.phase += 0.018 if self.state == "idle" else 0.043
+        self.phase += 0.035 if self.state == "idle" else 0.065
         self.update()
 
-    def initializeGL(self):
-        from OpenGL.GL import (
-            glClearColor, glEnable, glBlendFunc, glDepthFunc, glHint,
-            GL_BLEND, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA,
-            GL_DEPTH_TEST, GL_LEQUAL, GL_LINE_SMOOTH,
-            GL_LINE_SMOOTH_HINT, GL_NICEST
-        )
-        glClearColor(0.012, 0.035, 0.043, 0.0)
-        glEnable(GL_BLEND)
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
-        glEnable(GL_DEPTH_TEST)
-        glDepthFunc(GL_LEQUAL)
-        glEnable(GL_LINE_SMOOTH)
-        glHint(GL_LINE_SMOOTH_HINT, GL_NICEST)
-
-    def resizeGL(self, width, height):
-        from OpenGL.GL import glViewport
-        glViewport(0, 0, max(1, width), max(1, height))
-
-    def _face_point(self, lat, lon):
+    def paintEvent(self, event):
         import math
-        # A tapered, softly sculpted head silhouette: broad temples,
-        # narrower jaw and a smooth featureless chin.
-        y = 1.34 - 2.30 * lat / 48
-        ring = math.sin(math.pi * lat / 48)
-        jaw = 0.78 + 0.22 * max(0.0, min(1.0, (y + 0.82) / 0.95))
-        rx = 0.73 * ring * jaw
-        rz = 0.56 * ring * (0.94 + 0.06 * jaw)
-        return (rx * math.cos(lon), y, rz * math.sin(lon))
 
-    def _draw_head(self, GL):
-        import math
-        from OpenGL.GL import glBegin, glEnd, glColor4f, glVertex3f, GL_QUAD_STRIP, GL_LINE_STRIP
-        # Translucent glass volume with a soft cyan-to-blue vertical tint.
-        for lat in range(48):
-            yblend = lat / 48
-            glBegin(GL_QUAD_STRIP)
-            for j in range(97):
-                lon = 2 * math.pi * j / 96
-                for row in (lat, lat + 1):
-                    x, y, z = self._face_point(row, lon)
-                    shade = row / 48
-                    glColor4f(0.22 + 0.10 * shade, 0.78 + 0.16 * shade,
-                              0.91 + 0.07 * shade, 0.075 + 0.035 * (1 - shade))
-                    glVertex3f(x, y, z)
-            glEnd()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.scale(self.width() / 300.0, self.height() / 420.0)
 
-        # Fine latitude/longitude filaments embedded in the glass.
-        glColor4f(0.40, 0.96, 1.0, 0.42)
-        for lat in range(3, 46, 2):
-            glBegin(GL_LINE_STRIP)
-            for j in range(97):
-                p = self._face_point(lat, 2 * math.pi * j / 96)
-                glVertex3f(*p)
-            glEnd()
-        for j in range(0, 96, 4):
-            glBegin(GL_LINE_STRIP)
-            for lat in range(1, 48):
-                glVertex3f(*self._face_point(lat, 2 * math.pi * j / 96))
-            glEnd()
+        breath = math.sin(self.phase * 1.35) * 3.0
+        energy = 1.0 if self.state in ("listening", "transcribing") else 0.72
+        if self.state == "thinking":
+            energy = 0.9
+        if self.state == "speaking":
+            energy = 1.0
 
-        # A few brighter contour arcs make the silhouette read as glass.
-        for lat in (5, 8, 12, 17, 23, 29, 35, 40, 44):
-            glColor4f(0.40, 0.98, 1.0, 0.48 if lat in (8, 40) else 0.22)
-            glBegin(GL_LINE_STRIP)
-            for j in range(97):
-                glVertex3f(*self._face_point(lat, 2 * math.pi * j / 96))
-            glEnd()
+        # Soft ambient halo; the panel itself supplies the dark background.
+        halo = QRadialGradient(150, 190 + breath, 164)
+        halo.setColorAt(0, QColor(48, 218, 190, int(48 * energy)))
+        halo.setColorAt(0.58, QColor(30, 145, 139, 20))
+        halo.setColorAt(1, QColor(12, 30, 34, 0))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(halo)
+        painter.drawEllipse(QRectF(8, 20, 284, 365))
 
-    def _draw_hair(self, GL):
-        import math
-        from OpenGL.GL import glBegin, glEnd, glColor4f, glVertex3f, GL_LINE_STRIP
-        # Crown sweep and long, individually animated holographic filaments.
+        painter.save()
+        painter.translate(0, breath)
+
+        # Flowing hair trails behind the sculpture.
         for side in (-1, 1):
-            for strand in range(25):
-                phase = self.phase * (0.70 + strand * 0.006) + strand * 0.29
-                offset = strand * 0.014
-                alpha = max(0.13, 0.76 - strand * 0.022)
-                glColor4f(0.20 + 0.10 * (strand % 3), 0.88 + 0.10 * (strand % 2),
-                          1.0, alpha)
-                glBegin(GL_LINE_STRIP)
-                for step in range(49):
-                    t = step / 48
-                    # Each filament sweeps from the crown, over the temple,
-                    # and streams behind the shoulder in a loose S-curve.
-                    x = side * (0.10 + 0.28*t + 0.53*t*t + offset)
-                    y = 1.48 - 2.82*t + 0.14*math.sin(t*math.pi*2 + phase)
-                    z = 0.36 + 0.16*math.sin(t*math.pi) + 0.11*math.cos(phase + t*3.2)
-                    x += side * 0.055 * math.sin(phase + t*4.0) * t
-                    glVertex3f(x, y, z)
-                glEnd()
+            for i in range(8):
+                drift = math.sin(self.phase * 1.15 + i * 0.72 + side) * (5 + i * 0.55)
+                start_x = 150 + side * (45 + i * 2.2)
+                end_x = 150 + side * (104 + i * 3.0) + drift
+                path = QPainterPath()
+                path.moveTo(start_x, 92 + i * 5)
+                path.cubicTo(
+                    150 + side * (116 + drift * 0.25), 120 + i * 5,
+                    150 + side * (75 - drift), 225 + i * 7,
+                    end_x, 335 + i * 5
+                )
+                alpha = max(22, int((92 - i * 7) * energy))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.setPen(QPen(QColor(91, 236, 218, alpha), 1.0 + (i % 3) * 0.28))
+                painter.drawPath(path)
 
-        # Swept cap strands over the crown, creating the layered hair silhouette.
-        for strand in range(19):
-            phase = self.phase * 0.16 + strand * 0.22
-            glColor4f(0.22, 0.91, 1.0, 0.20 + (strand % 4) * 0.055)
-            glBegin(GL_LINE_STRIP)
-            for step in range(41):
-                t = step / 40
-                angle = -2.55 + 2.35*t
-                x = 0.78 * math.cos(angle)
-                y = 1.12 + 0.34 * math.sin(angle) + 0.035*math.sin(phase + t*5)
-                z = 0.10 + 0.48*t + 0.04*math.sin(phase + t*3)
-                glVertex3f(x, y, z)
-            glEnd()
+        # Neck and shoulders: a single translucent sculptural silhouette.
+        shoulders = QPainterPath()
+        shoulders.moveTo(53, 414)
+        shoulders.cubicTo(61, 345, 94, 319, 126, 310)
+        shoulders.lineTo(174, 310)
+        shoulders.cubicTo(206, 319, 239, 345, 247, 414)
+        shoulders.closeSubpath()
+        body_gradient = QLinearGradient(72, 300, 228, 420)
+        body_gradient.setColorAt(0, QColor(102, 248, 220, 48))
+        body_gradient.setColorAt(0.48, QColor(44, 154, 160, 40))
+        body_gradient.setColorAt(1, QColor(14, 61, 75, 18))
+        painter.setPen(QPen(QColor(109, 245, 222, 100), 1.2))
+        painter.setBrush(body_gradient)
+        painter.drawPath(shoulders)
 
-    def _draw_shoulders_and_drape(self, GL):
-        import math
-        from OpenGL.GL import glBegin, glEnd, glColor4f, glVertex3f, GL_QUAD_STRIP, GL_LINE_STRIP
-        # Narrow luminous neck joins the featureless head to the bust.
-        for band in range(18):
-            y0 = -0.58 - 0.56 * band / 18
-            y1 = -0.58 - 0.56 * (band + 1) / 18
-            r0 = 0.245 + 0.105 * band / 18
-            r1 = 0.245 + 0.105 * (band + 1) / 18
-            glBegin(GL_QUAD_STRIP)
-            for j in range(49):
-                a = 2 * math.pi * j / 48
-                for y, radius in ((y0, r0), (y1, r1)):
-                    glColor4f(0.25, 0.88, 0.91, 0.105)
-                    glVertex3f(radius * math.cos(a), y, radius * 0.82 * math.sin(a))
-            glEnd()
+        neck = QPainterPath()
+        neck.moveTo(128, 258)
+        neck.cubicTo(130, 286, 126, 302, 116, 322)
+        neck.cubicTo(140, 338, 160, 338, 184, 322)
+        neck.cubicTo(174, 302, 170, 286, 172, 258)
+        neck.closeSubpath()
+        painter.setBrush(QColor(69, 194, 190, 38))
+        painter.setPen(QPen(QColor(120, 248, 225, 92), 1))
+        painter.drawPath(neck)
 
-        # Shoulder and upper torso volume, softly translucent.
-        for band in range(22):
-            v0 = band / 22
-            v1 = (band + 1) / 22
-            glBegin(GL_QUAD_STRIP)
-            for j in range(65):
-                a = 2 * math.pi * j / 64
-                for v in (v0, v1):
-                    width = 0.28 + 0.92 * v
-                    x = width * math.cos(a)
-                    y = -0.70 - 0.82 * v + 0.20 * abs(math.cos(a))
-                    z = 0.34 * math.sin(a) - 0.06
-                    glColor4f(0.16, 0.83 + 0.10*v, 0.82 + 0.16*v, 0.08)
-                    glVertex3f(x, y, z)
-            glEnd()
+        # Faceless head: smooth glass-like volume, with no eyes, nose or mouth.
+        head = QPainterPath()
+        head.moveTo(150, 52)
+        head.cubicTo(207, 52, 226, 105, 216, 174)
+        head.cubicTo(211, 229, 184, 273, 150, 281)
+        head.cubicTo(116, 273, 89, 229, 84, 174)
+        head.cubicTo(74, 105, 93, 52, 150, 52)
+        head.closeSubpath()
 
-        # Delicate diagonal glass ribbons echo the draped holographic garment.
-        for ribbon in range(9):
-            glColor4f(0.20, 0.92, 0.88, 0.25 + (ribbon % 3) * 0.08)
-            glBegin(GL_LINE_STRIP)
-            for step in range(65):
-                t = step / 64
-                x = -1.02 + 2.04*t
-                y = -0.78 - 0.48*math.sin(t*math.pi) - ribbon*0.025
-                z = 0.36 + 0.08*math.sin(t*math.pi*2 + ribbon*0.18)
-                glVertex3f(x, y, z)
-            glEnd()
+        head_gradient = QRadialGradient(125, 126, 158)
+        head_gradient.setColorAt(0, QColor(167, 255, 239, 82))
+        head_gradient.setColorAt(0.42, QColor(71, 205, 197, 48))
+        head_gradient.setColorAt(1, QColor(19, 71, 88, 22))
+        painter.setBrush(head_gradient)
+        painter.setPen(QPen(QColor(133, 255, 232, 155), 1.35))
+        painter.drawPath(head)
 
-        # Fine mesh curves across the shoulders.
-        for row in range(1, 10):
-            glColor4f(0.32, 0.91, 0.87, 0.20)
-            glBegin(GL_LINE_STRIP)
-            for step in range(49):
-                t = step / 48
-                x = -1.12 + 2.24*t
-                y = -1.18 - row*0.025 + 0.20*math.sin(t*math.pi)
-                z = 0.25 + 0.09*math.cos(t*math.pi*2 + row*0.2)
-                glVertex3f(x, y, z)
-            glEnd()
+        # Curved mesh lines follow the volume of the head and shoulders.
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        for i in range(9):
+            y = 86 + i * 21
+            width = 39 + math.sin((i / 8) * math.pi) * 28
+            mesh = QPainterPath()
+            mesh.moveTo(150 - width, y)
+            mesh.cubicTo(150 - width * 0.8, y + 12, 150 + width * 0.8, y + 12, 150 + width, y)
+            painter.setPen(QPen(QColor(129, 255, 235, 48 + (i % 3) * 8), 0.8))
+            painter.drawPath(mesh)
 
-    def paintGL(self):
-        import math
-        from OpenGL.GL import (
-            glClear, GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT,
-            glMatrixMode, GL_PROJECTION, GL_MODELVIEW, glLoadIdentity,
-            glFrustum, glTranslatef, glRotatef, glScalef, glPushMatrix, glPopMatrix,
-            glColor4f, glBegin, glEnd, glVertex3f, GL_LINES, glLineWidth
-        )
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
-        aspect = max(1, self.width()) / max(1, self.height())
-        glMatrixMode(GL_PROJECTION)
-        glLoadIdentity()
-        near_plane = 0.1
-        top = near_plane * math.tan(math.radians(31.0) / 2.0)
-        glFrustum(-top*aspect, top*aspect, -top, top, near_plane, 40.0)
+        for i in range(-4, 5):
+            x_offset = i * 13
+            mesh = QPainterPath()
+            mesh.moveTo(150 + x_offset * 0.35, 55)
+            mesh.cubicTo(150 + x_offset * 1.25, 125, 150 + x_offset * 1.2, 215, 150 + x_offset * 0.35, 278)
+            painter.setPen(QPen(QColor(128, 255, 235, 55), 0.8))
+            painter.drawPath(mesh)
 
-        glMatrixMode(GL_MODELVIEW)
-        glLoadIdentity()
-        glTranslatef(0.0, -0.02, -5.15)
-        yaw = math.sin(self.phase * 0.20) * (1.3 if self.state == "idle" else 2.4)
-        breath = 1.0 + math.sin(self.phase * 1.05) * 0.009
-        glRotatef(yaw, 0.0, 1.0, 0.0)
-        glScalef(breath, breath, breath)
+        # Fine luminous contour around the shoulders.
+        for i in range(5):
+            y = 328 + i * 15
+            path = QPainterPath()
+            path.moveTo(75 - i * 3, y + 25)
+            path.cubicTo(111, y - 12, 189, y - 12, 225 + i * 3, y + 25)
+            painter.setPen(QPen(QColor(86, 226, 208, 38), 0.9))
+            painter.drawPath(path)
 
-        # Soft halo rings behind the sculpture.
-        glColor4f(0.12, 0.82, 0.82, 0.16)
-        glLineWidth(1.2)
-        glBegin(GL_LINES)
-        for i in range(48):
-            a = i * math.pi * 2 / 48
-            x, y = math.cos(a)*1.17, math.sin(a)*1.17
-            glVertex3f(x, y, -0.58)
-            glVertex3f(x*1.018, y*1.018, -0.58)
-        glEnd()
+        # Tiny drifting light points along the hair trails.
+        for i in range(12):
+            angle = self.phase * 0.7 + i * 2.1
+            x = 150 + math.cos(angle) * (82 + (i % 3) * 12)
+            y = 105 + ((self.phase * 18 + i * 31) % 235)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(172, 255, 241, 115))
+            painter.drawEllipse(QRectF(x - 1.4, y - 1.4, 2.8, 2.8))
 
-        glPushMatrix()
-        self._draw_shoulders_and_drape(None)
-        self._draw_head(None)
-        self._draw_hair(None)
-        glPopMatrix()
-
-        # Drifting light motes around the hair and shoulders.
-        for i in range(24):
-            a = self.phase*0.18 + i*math.pi*2/24
-            x = math.cos(a) * (1.02 + (i % 4)*0.10)
-            y = -1.05 + ((self.phase*0.10 + i*0.17) % 2.85)
-            z = 0.50 + math.sin(a)*0.24
-            alpha = 0.25 + 0.35*(0.5 + 0.5*math.sin(self.phase + i))
-            glColor4f(0.30, 1.0, 0.88, alpha)
-            glBegin(GL_LINES)
-            glVertex3f(x-0.012, y, z)
-            glVertex3f(x+0.012, y, z)
-            glEnd()
-        glLineWidth(1.0)
+        painter.restore()
+        painter.end()
 
 
 # MAIN WINDOW
@@ -585,7 +490,7 @@ class GiaWindow(QMainWindow):
     def create_gia_panel(self):
         panel = QFrame()
         panel.setObjectName("giaPersonalityPanel")
-        panel.setFixedWidth(326)
+        panel.setFixedWidth(286)
         panel.setStyleSheet("""
             QFrame#giaPersonalityPanel {
                 background-color: #071619;
@@ -595,12 +500,12 @@ class GiaWindow(QMainWindow):
         """)
 
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(10, 12, 10, 12)
+        layout.setContentsMargins(12, 14, 12, 14)
         layout.setSpacing(10)
 
         # Gia's sculpture occupies the upper part of the side panel.
         self.avatar = GiaAvatar()
-        layout.addWidget(self.avatar, 3)
+        layout.addWidget(self.avatar, 1)
 
         divider = QFrame()
         divider.setFixedHeight(1)
@@ -734,7 +639,29 @@ class GiaWindow(QMainWindow):
 
         self.chat_scroll.setWidget(self.chat_content)
 
-        layout.addWidget(heading)
+        heading_row = QHBoxLayout()
+        heading_row.addWidget(heading)
+        heading_row.addStretch()
+        self.clear_chat_button = QToolButton()
+        self.clear_chat_button.setIcon(material_icon("clear", COLORS["muted"], 17))
+        self.clear_chat_button.setText(" Clear chat")
+        self.clear_chat_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.clear_chat_button.setToolTip("Clear this conversation")
+        self.clear_chat_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clear_chat_button.setStyleSheet(f"""
+            QToolButton {{
+                color: {COLORS['muted']}; background: transparent;
+                border: 1px solid {COLORS['border']}; border-radius: 9px;
+                padding: 6px 9px; font-size: 9pt;
+            }}
+            QToolButton:hover {{
+                color: {COLORS['forest']}; background: {COLORS['surface_soft']};
+            }}
+            QToolButton:disabled {{ color: {COLORS['muted']}; }}
+        """)
+        self.clear_chat_button.clicked.connect(self.clear_chat)
+        heading_row.addWidget(self.clear_chat_button)
+        layout.addLayout(heading_row)
         layout.addWidget(self.chat_scroll, 1)
 
         # Restore recent conversation from Gia's local SQLite memory.
@@ -844,6 +771,42 @@ class GiaWindow(QMainWindow):
         )
 
         return message_label
+
+    def clear_chat(self):
+        if self.is_worker_running() or self.is_recording:
+            return
+        answer = QMessageBox.question(
+            self, "Clear chat",
+            "Clear all visible messages and saved conversation history?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            from Gia import clear_memory_messages
+            clear_memory_messages()
+        except Exception as error:
+            QMessageBox.warning(
+                self, "Could not clear chat",
+                f"Gia could not clear the saved conversation: {error}"
+            )
+            return
+        while self.chat_layout.count():
+            item = self.chat_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+            elif item.layout() is not None:
+                child = item.layout()
+                while child.count():
+                    nested = child.takeAt(0)
+                    if nested.widget() is not None:
+                        nested.widget().deleteLater()
+        self.active_gia_message = None
+        self.typing_timer.stop()
+        self.message_input.clear()
+        self.remove_image()
 
     # --------------------------------------------------
     # LIVE TYPING INDICATOR AND STREAMED TEXT
@@ -1090,6 +1053,7 @@ class GiaWindow(QMainWindow):
         self.send_button.setEnabled(not busy)
         self.mic_button.setEnabled(not busy)
         self.attach_button.setEnabled(not busy)
+        self.clear_chat_button.setEnabled(not busy)
 
 
 
