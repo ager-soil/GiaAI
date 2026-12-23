@@ -1,0 +1,5 @@
+google-genai
+sounddevice
+soundfile
+python-dotenv
+PySide6
