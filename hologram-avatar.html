@@ -273,6 +273,37 @@ function particles(g,time){ g.save(); g.globalCompositeOperation='lighter';
     blob(g,x,y,d.r*4.5,d.r*4.5,d.c,a*.8); g.globalAlpha=a; g.fillStyle='#c9fff0'; g.beginPath(); g.arc(x,y,d.r*.7,0,7); g.fill(); g.globalAlpha=1; }
   g.restore(); }
 
+
+/* ---------- Gia's live state and emotional motion controller ---------- */
+const STATE_MOTION = {
+  idle:      { wind: 1.0, breath: .0065, rate: 1.15, pulse: .95, scanSpeed: 78, scanAlpha: .09 },
+  listening:{ wind: 1.25, breath: .0035, rate: 2.0, pulse: 1.35, scanSpeed: 118, scanAlpha: .17 },
+  thinking: { wind: 1.55, breath: .0025, rate: 2.7, pulse: 1.15, scanSpeed: 190, scanAlpha: .22 },
+  speaking: { wind: 1.8, breath: .0085, rate: 4.1, pulse: 1.75, scanSpeed: 145, scanAlpha: .13 }
+};
+const EMOTION_MOTION = {
+  neutral:   { color: '65,190,235', glow: .10, wind: 1.0 },
+  happy:     { color: '70,255,175', glow: .25, wind: 1.10 },
+  curious:   { color: '75,220,255', glow: .22, wind: 1.18 },
+  confused:  { color: '135,170,255', glow: .18, wind: .82 },
+  empathetic:{ color: '65,225,205', glow: .24, wind: .78 },
+  excited:   { color: '105,255,190', glow: .34, wind: 1.45 }
+};
+let giaState = 'idle', giaEmotion = 'neutral', emotionToken = 0;
+let currentWind = CONFIG.wind, currentEmotionGlow = 0;
+window.setGiaState = function(next) {
+  if (!Object.prototype.hasOwnProperty.call(STATE_MOTION, next)) return;
+  giaState = next;
+};
+window.setGiaEmotion = function(next) {
+  if (!Object.prototype.hasOwnProperty.call(EMOTION_MOTION, next)) return;
+  giaEmotion = next;
+  const token = ++emotionToken;
+  if (next !== 'neutral') setTimeout(() => {
+    if (token === emotionToken) giaEmotion = 'neutral';
+  }, 5600);
+};
+
 /* ---------- frame ---------- */
 const pointer={x:0,y:0,tx:0,ty:0};
 if (CONFIG.followPointer && !still) addEventListener('pointermove',e=>{ pointer.tx=e.clientX/innerWidth*2-1; pointer.ty=e.clientY/innerHeight*2-1; });
@@ -282,7 +313,13 @@ function hairLayer(target,g,list,time){ wipe(g); g.strokeStyle='#fff'; g.globalC
 
 function render(time) {
   pointer.x+=(pointer.tx-pointer.x)*.05; pointer.y+=(pointer.ty-pointer.y)*.05;
-  const g=L.main, pulse=.93+.07*Math.sin(time*1.1);
+  const motion = STATE_MOTION[giaState], feeling = EMOTION_MOTION[giaEmotion];
+  currentWind += (motion.wind * feeling.wind - currentWind) * .035;
+  CONFIG.wind = currentWind;
+  currentEmotionGlow += (feeling.glow - currentEmotionGlow) * .045;
+  const breath = Math.sin(time * motion.rate) * motion.breath;
+  const pulse = .94 + (motion.pulse * .055) * Math.sin(time * motion.rate);
+  const g=L.main;
   wipe(g);
   rings(g,time,false);
   hairLayer(g,L.hair,[...backHair,...bun],time);
@@ -296,8 +333,8 @@ function render(time) {
   g.globalCompositeOperation='source-over';
   rings(g,time,true);
   // soft moving scan line
-  const sy=(time*95)%1500-100; g.save(); g.globalCompositeOperation='source-atop';
-  const s=g.createLinearGradient(0,sy-45,0,sy+45); s.addColorStop(0,'rgba(120,255,240,0)'); s.addColorStop(.5,'rgba(120,255,240,.13)'); s.addColorStop(1,'rgba(120,255,240,0)');
+  const sy=(time*motion.scanSpeed)%1500-100; g.save(); g.globalCompositeOperation='source-atop';
+  const s=g.createLinearGradient(0,sy-45,0,sy+45); s.addColorStop(0,'rgba(120,255,240,0)'); s.addColorStop(.5,`rgba(120,255,240,${motion.scanAlpha})`); s.addColorStop(1,'rgba(120,255,240,0)');
   g.fillStyle=s; g.fillRect(0,sy-45,W,90); g.restore();
   // bloom: shrink, then stretch back
   for (const [small,from] of [[L.b1,g],[L.b2,L.b1],[L.b3,L.b2]]) { wipe(small); put(small,from); }
@@ -306,14 +343,19 @@ function render(time) {
   out.setTransform(1,0,0,1,0,0); out.globalCompositeOperation='source-over'; out.globalAlpha=1; out.fillStyle='#00030a'; out.fillRect(0,0,w,h);
   out.setTransform(k,0,0,k,ox,oy); out.globalCompositeOperation='lighter'; out.imageSmoothingQuality='high';
   blob(out,620,700,760,760,'0,40,85',.16); blob(out,CX,1240,900,130,'0,90,150',.45); blob(out,205,1262,90,45,TEAL,.35); blob(out,985,1258,110,40,GREEN,.3);
+  // A soft halo carries Gia's non-verbal emotional expression without adding facial features.
+  blob(out,650,405,250,300,feeling.color,currentEmotionGlow*(.65+.35*Math.sin(time*motion.rate)));
   // floor reflection
   out.save(); out.beginPath(); out.rect(-w,CY+16,w*3,H); out.clip();
   for (const [x,rx,a] of [[612,210,.4],[490,26,.3],[560,16,.28],[665,34,.3],[745,20,.32],[330,60,.12],[880,70,.12]]) blob(out,x,CY+10,rx,150,x===612?'20,130,200':CYAN,a*pulse);
   out.restore();
-  const lean=pointer.x*5; out.translate(lean,0);
+  const lean=pointer.x*5;
+  // Gentle vertical expansion creates a breathing silhouette; the amplitude changes by state.
+  out.save(); out.translate(lean,0); out.translate(CX,700); out.scale(1,1+breath); out.translate(-CX,-700);
   put(out,g);
   for (const [b,a] of [[L.b1,.17],[L.b2,.17],[L.b3,.2]]) { out.globalAlpha=a*CONFIG.glow; put(out,b); }
-  out.globalAlpha=1; out.translate(-lean*2.5,0); particles(out,time);
+  out.restore();
+  out.globalAlpha=1; particles(out,time);
 }
 
 let quality=1;                                  // drops by itself on slow devices
