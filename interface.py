@@ -183,6 +183,7 @@ class VibeCommentWorker(QThread):
 
 class GiaWorker(QThread):
     status_changed = Signal(str)
+    speech_level = Signal(float)
     user_message_received = Signal(str)
     typing_started = Signal()
     text_chunk_received = Signal(str)
@@ -243,7 +244,7 @@ class GiaWorker(QThread):
                         # Use Gia's standalone playback path for each batch.
                         # This lets sounddevice open/close the device cleanly
                         # and avoids a persistent stream blocking audio output.
-                        stream_speak(batch)
+                        stream_speak(batch, audio_level_callback=self.speech_level.emit)
                     except Exception as error:
                         audio_errors.append(str(error))
                     finally:
@@ -644,6 +645,9 @@ class GiaWindow(QMainWindow):
         self.avatar_view = QWebEngineView(stage)
         self.avatar_view.setObjectName("giaHtmlHologram")
         self.avatar_view.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+        self.avatar_view.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.avatar_view.setStyleSheet("background: transparent; border: none;")
+        self.avatar_view.page().setBackgroundColor(QColor(0, 0, 0, 0))
         self.avatar_view.loadFinished.connect(self.on_avatar_loaded)
         self.avatar_view.setUrl(QUrl.fromLocalFile(
             os.path.join(os.path.dirname(os.path.abspath(__file__)), "hologram-avatar.html")
@@ -1278,6 +1282,12 @@ class GiaWindow(QMainWindow):
                 f"{getattr(self, 'music_level', 0.0):.4f}, false);"
             )
 
+    def on_speech_level(self, level):
+        if getattr(self, "avatar_page_ready", False):
+            self.avatar_view.page().runJavaScript(
+                f"window.setGiaSpeechLevel && window.setGiaSpeechLevel({max(0.0, min(1.0, float(level))):.4f});"
+            )
+
     def sync_avatar_state(self):
         if not getattr(self, "avatar_page_ready", False):
             return
@@ -1689,6 +1699,7 @@ class GiaWindow(QMainWindow):
 
         self.worker = GiaWorker(mode, message, image_path)
         self.worker.status_changed.connect(self.set_status)
+        self.worker.speech_level.connect(self.on_speech_level)
         self.worker.user_message_received.connect(
             lambda text: self.add_message("You", text)
         )
