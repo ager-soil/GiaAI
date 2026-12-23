@@ -748,9 +748,15 @@ class GiaWindow(QMainWindow):
         if self.is_worker_running():
             return
         image_mode = self.image_mode
+        image_path = self.selected_image_path
         self.image_mode = False
         self.update_image_mode_button()
-        self.start_worker("voice", image_mode=image_mode)
+        self.remove_image()
+        self.start_worker(
+            "voice",
+            image_path=image_path,
+            image_mode=image_mode
+        )
 
     # --------------------------------------------------
     # WORKER MANAGEMENT
@@ -765,7 +771,7 @@ class GiaWindow(QMainWindow):
         self.worker = GiaWorker(mode, message, image_path, image_mode)
         self.worker.status_changed.connect(self.set_status)
         self.worker.user_message_received.connect(
-            lambda text: self.add_message("You", text)
+            lambda text: self.add_message("You", text, image_path=image_path)
         )
         self.worker.typing_started.connect(self.show_typing_indicator)
         self.worker.text_chunk_received.connect(self.append_response_chunk)
