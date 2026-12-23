@@ -887,6 +887,7 @@ class GiaWindow(QMainWindow):
         except OSError as error:
             self.on_ai_error(f"Couldn't save the image: {error}")
 
+    def on_ai_error(self, error):
         self.add_message("Gia", f"Sorry sir, something went wrong: {error}")
 
     def on_worker_finished(self):
