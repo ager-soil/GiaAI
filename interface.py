@@ -570,32 +570,35 @@ class GiaWindow(QMainWindow):
         activity = self.create_hud_card("Current activity", "Gia is ready for your next instruction")
         activity.layout().addWidget(self.left_activity_label)
         layout.addWidget(activity)
-        actions = QGridLayout()
+        layout.addWidget(self.create_hud_card(
+            "Session", "Text · Voice · Image · Music awareness", "LOCAL DESKTOP"
+        ))
+        actions = QHBoxLayout()
         actions.setContentsMargins(0, 2, 0, 0)
-        actions.setHorizontalSpacing(7)
-        actions.setVerticalSpacing(7)
+        actions.setSpacing(5)
         entries = [
+            ("Quick\\nReminders", "calendar", self.show_quick_reminder_dialog),
+            ("Quick\\nNotes", "events", lambda: self.show_workspace_notice("Quick Notes")),
             ("Reminders", "calendar", self.show_reminders_dialog),
             ("Memory", "folder", self.show_memory_dialog),
-            ("Quick Notes", "events", lambda: self.show_workspace_notice("Quick Notes")),
             ("Files", "folder", lambda: self.show_workspace_notice("Files")),
         ]
-        for index, (label, icon_name, callback) in enumerate(entries):
+        for label, icon_name, callback in entries:
             button = QToolButton()
-            button.setText(label)
+            button.setText(label.replace("\\n", "\n"))
             button.setIcon(material_icon(icon_name, "#83EBD8", 18))
-            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setMinimumHeight(42)
+            button.setMinimumHeight(62)
+            button.setSizePolicy(button.sizePolicy().Policy.Expanding, button.sizePolicy().Policy.Fixed)
             button.setStyleSheet("""
                 QToolButton { color:#D8F1EE; background:#122B35; border:1px solid #28505B;
-                    border-radius:10px; padding:7px 9px; text-align:left; font-size:9pt; font-weight:600; }
+                    border-radius:9px; padding:5px 2px; font-size:8pt; font-weight:600; }
                 QToolButton:hover { color:#8AF5DF; background:#193A43; border:1px solid #4B9C98; }
             """)
             button.clicked.connect(callback)
-            actions.addWidget(button, index // 2, index % 2)
+            actions.addWidget(button, 1)
         layout.addLayout(actions)
-        layout.addWidget(self.create_hud_card("Session", "Text · Voice · Image · Music awareness", "LOCAL DESKTOP"))
         layout.addStretch()
         return panel
 
@@ -652,6 +655,7 @@ class GiaWindow(QMainWindow):
         hint.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
         hint.setStyleSheet("color:#8CA9B2;letter-spacing:1px;border:none;")
         controls.addWidget(hint)
+        controls.addStretch(1)
         for label, callback in (
             ("Character profile", self.show_character_dialog),
             ("Memory", self.show_memory_dialog),
@@ -659,15 +663,15 @@ class GiaWindow(QMainWindow):
         ):
             button = QPushButton(label)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setMinimumHeight(40)
+            button.setMinimumHeight(42)
             button.setStyleSheet("""
                 QPushButton { color:#DDF8F2;background:#122B35;border:1px solid #28505B;
-                    border-radius:10px;padding:8px 10px;text-align:left;font-weight:600; }
+                    border-radius:10px;padding:9px 10px;text-align:left;font-weight:600; }
                 QPushButton:hover { color:#8AF5DF;background:#193A43;border-color:#4B9C98; }
             """)
             button.clicked.connect(callback)
             controls.addWidget(button)
-        controls.addStretch()
+        controls.addStretch(1)
         self.core_emotion_label = QLabel("MOOD  ·  NEUTRAL")
         self.core_emotion_label.setStyleSheet("color:#78EBD5;border:none;font-size:8pt;")
         controls.addWidget(self.core_emotion_label)
@@ -1421,6 +1425,27 @@ class GiaWindow(QMainWindow):
     # --------------------------------------------------
     # REMINDERS
     # --------------------------------------------------
+
+    def show_quick_reminder_dialog(self):
+        from reminders import create_reminder, parse_reminder_text
+
+        phrase, accepted = QInputDialog.getText(
+            self, "Gia · Quick Reminder",
+            "What should I remind you about? Include a date and time:",
+            QLineEdit.EchoMode.Normal, "Remind me to ",
+        )
+        if not accepted or not phrase.strip():
+            return
+        try:
+            title, due_at = parse_reminder_text(phrase)
+            create_reminder(title, due_at)
+            QMessageBox.information(
+                self, "Reminder scheduled",
+                f"I'll remind you to {title} on "
+                f"{due_at.astimezone().strftime('%d %b %Y at %I:%M %p')}."
+            )
+        except Exception as error:
+            QMessageBox.warning(self, "Couldn't schedule reminder", str(error))
 
     def show_reminders_dialog(self):
         from datetime import datetime
