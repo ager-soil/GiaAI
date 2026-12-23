@@ -111,16 +111,67 @@
     if (i === 0) faceShape.moveTo(x, y); else faceShape.lineTo(x, y);
   });
   faceShape.closePath();
-  const faceGeometry = new THREE.ExtrudeGeometry(faceShape, {
-    depth: 0.28, bevelEnabled: true, bevelSegments: 3,
-    steps: 1, bevelSize: 0.055, bevelThickness: 0.07, curveSegments: 8
-  });
-  const face = new THREE.Mesh(faceGeometry, new THREE.MeshBasicMaterial({
-    color: 0x05263b, transparent: true, opacity: 0.86,
-    blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+  // Build the face as one batched point cloud. The faint core preserves facial
+  // volume while thousands of surface points create the holographic particle skin.
+  const faceCore = new THREE.Mesh(new THREE.ShapeGeometry(faceShape, 8), new THREE.MeshBasicMaterial({
+    color: 0x05263b, transparent: true, opacity: 0.16,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false
   }));
-  face.position.z = 0.12;
-  headGroup.add(face);
+  faceCore.position.z = 0.34;
+  headGroup.add(faceCore);
+
+  function pointInFace(x, y, polygon) {
+    let inside = false;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const xi = polygon[i][0], yi = polygon[i][1];
+      const xj = polygon[j][0], yj = polygon[j][1];
+      const crosses = ((yi > y) !== (yj > y)) &&
+        (x < (xj - xi) * (y - yi) / ((yj - yi) || 0.000001) + xi);
+      if (crosses) inside = !inside;
+    }
+    return inside;
+  }
+  const normalizedFace = faceOutline.map(p => [(p[0] - 654) / 220, (386 - p[1]) / 220]);
+  const faceParticleCount = 4400;
+  const faceParticlePositions = new Float32Array(faceParticleCount * 3);
+  const faceParticleColors = new Float32Array(faceParticleCount * 3);
+  const faceColor = new THREE.Color();
+  let faceSeed = 0x51a7c3;
+  function faceRandom() {
+    faceSeed = (faceSeed * 1664525 + 1013904223) >>> 0;
+    return faceSeed / 4294967296;
+  }
+  let placed = 0, attempts = 0;
+  while (placed < faceParticleCount && attempts < faceParticleCount * 30) {
+    attempts++;
+    const x = -0.57 + faceRandom() * 1.14;
+    const y = -0.82 + faceRandom() * 1.78;
+    if (!pointInFace(x, y, normalizedFace)) continue;
+    const index = placed * 3;
+    faceParticlePositions[index] = x + (faceRandom() - 0.5) * 0.012;
+    faceParticlePositions[index + 1] = y + (faceRandom() - 0.5) * 0.012;
+    faceParticlePositions[index + 2] = 0.405 + faceRandom() * 0.105;
+    const hue = y > 0.35 ? 0.53 : (faceRandom() > 0.78 ? 0.43 : 0.52);
+    const lightness = 0.57 + faceRandom() * 0.22;
+    faceColor.setHSL(hue, 0.88, lightness);
+    faceParticleColors[index] = faceColor.r;
+    faceParticleColors[index + 1] = faceColor.g;
+    faceParticleColors[index + 2] = faceColor.b;
+    placed++;
+  }
+  const faceParticlesGeo = new THREE.BufferGeometry();
+  faceParticlesGeo.setAttribute("position", new THREE.BufferAttribute(faceParticlePositions.subarray(0, placed * 3), 3));
+  faceParticlesGeo.setAttribute("color", new THREE.BufferAttribute(faceParticleColors.subarray(0, placed * 3), 3));
+  const faceParticleMaterial = new THREE.PointsMaterial({
+    size: 0.016, vertexColors: true, transparent: true, opacity: 0.78,
+    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+  });
+  const faceParticles = new THREE.Points(faceParticlesGeo, faceParticleMaterial);
+  headGroup.add(faceParticles);
+
+  // A fine bridge and tip light make the face read more clearly at a glance.
+  line([[0.015,0.08,0.515],[0.025,-0.06,0.525],[0.045,-0.19,0.525],[0.02,-0.24,0.52]],
+    holo(0x63eaff,0.22), headGroup, true, 0.006);
 
   const faceRimPoints = faceOutline.map(p => [
     (p[0] - 654) / 220, (386 - p[1]) / 220, 0.49
@@ -202,14 +253,14 @@
   locks.forEach((points, i) => line(points, i % 3 === 0 ? lockMatB : lockMatA, hairGroup, true, 0.012 + (i % 3) * 0.002));
 
   // One batched dynamic line mesh for 150 fine hair filaments.
-  const strandCount = 150, samples = 18, segmentsPerStrand = samples - 1;
+  const strandCount = 120, samples = 16, segmentsPerStrand = samples - 1;
   const strandPositions = new Float32Array(strandCount * segmentsPerStrand * 2 * 3);
   const strandColors = new Float32Array(strandPositions.length);
   const strandDefs = [];
   let cursor = 0;
   for (let i = 0; i < strandCount; i++) {
-    const side = i < 76 ? -1 : 1;
-    const t = (i % 76) / 75;
+    const side = i < 60 ? -1 : 1;
+    const t = (i % 60) / 59;
     const x0 = side * (0.28 + t * 0.55);
     const y0 = 1.18 - t * 0.42;
     const x1 = side * (0.72 + t * 0.72);
@@ -364,6 +415,8 @@
     eyeL.scale.y = eyeR.scale.y = state.emotion === "happy" || state.emotion === "excited" ? 0.27 : 0.38;
     const moodGlow = state.emotion === "empathetic" ? 0.8 : state.emotion === "excited" ? 1.0 : 0.55;
     eyeMat.opacity = 0.35 + moodGlow*0.25 + listening*0.2;
+    faceParticleMaterial.opacity = 0.70 + Math.sin(time*1.8)*0.055 + listening*0.06;
+    faceParticles.scale.set(1 + musicEnergy*0.008, 1 + musicEnergy*0.012, 1);
 
     hairGroup.rotation.z += ((Math.sin(time*0.55)*0.018 + musicEnergy*0.035 + (state.beat?0.018:0)) - hairGroup.rotation.z) * Math.min(1,delta*3);
     updateStrands(time, 0.65 + musicEnergy*1.8 + listening*0.15);
