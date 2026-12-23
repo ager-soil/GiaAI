@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMainWindow,
     QPushButton,
+    QToolButton,
     QScrollArea,
     QVBoxLayout,
     QWidget,
@@ -191,7 +192,6 @@ class GiaWindow(QMainWindow):
 
         main_layout.addWidget(self.create_header())
         main_layout.addWidget(self.create_chat_area(), 1)
-        main_layout.addWidget(self.create_voice_panel())
         main_layout.addWidget(self.create_input_panel())
 
     # --------------------------------------------------
@@ -414,73 +414,6 @@ class GiaWindow(QMainWindow):
         self.active_gia_message = None
 
     # --------------------------------------------------
-    # VOICE PANEL
-    # --------------------------------------------------
-
-    def create_voice_panel(self):
-        panel = QFrame()
-        panel.setStyleSheet(
-            f"""
-            QFrame {{
-                background-color: {COLORS['surface_soft']};
-                border: 1px solid {COLORS['border']};
-                border-radius: 18px;
-            }}
-            """
-        )
-
-        layout = QHBoxLayout(panel)
-        layout.setContentsMargins(22, 16, 22, 16)
-        layout.setSpacing(16)
-
-        voice_info = QVBoxLayout()
-        voice_info.setSpacing(4)
-
-        title = QLabel("Voice assistant")
-        title.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
-        title.setStyleSheet(
-            f"color: {COLORS['forest']}; border: none;"
-        )
-
-        self.voice_description = QLabel("Gia is ready to listen")
-        self.voice_description.setFont(QFont("Segoe UI", 9))
-        self.voice_description.setStyleSheet(
-            f"color: {COLORS['muted']}; border: none;"
-        )
-
-        voice_info.addWidget(title)
-        voice_info.addWidget(self.voice_description)
-
-        self.mic_button = QPushButton("🎙  Start listening")
-        self.mic_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.mic_button.setMinimumHeight(44)
-        self.mic_button.setStyleSheet(
-            f"""
-            QPushButton {{
-                background-color: {COLORS['forest']};
-                color: white;
-                border: none;
-                border-radius: 13px;
-                padding: 10px 20px;
-                font-weight: bold;
-            }}
-            QPushButton:hover {{
-                background-color: {COLORS['teal']};
-            }}
-            QPushButton:disabled {{
-                background-color: {COLORS['sage']};
-            }}
-            """
-        )
-        self.mic_button.clicked.connect(self.start_voice)
-
-        layout.addLayout(voice_info)
-        layout.addStretch()
-        layout.addWidget(self.mic_button)
-
-        return panel
-
-    # --------------------------------------------------
     # MESSAGE INPUT
     # --------------------------------------------------
 
@@ -518,32 +451,52 @@ class GiaWindow(QMainWindow):
         )
         self.message_input.returnPressed.connect(self.send_message)
 
-        self.send_button = QPushButton("Send  ➤")
+        self.mic_button = QToolButton()
+        self.mic_button.setText("🎙")
+        self.mic_button.setToolTip("Speak to Gia")
+        self.mic_button.setAccessibleName("Speak to Gia")
+        self.mic_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.mic_button.setFixedSize(44, 42)
+        self.mic_button.setStyleSheet(
+            f"""
+            QToolButton {{
+                background-color: {COLORS['surface_soft']};
+                color: {COLORS['forest']};
+                border: none;
+                border-radius: 11px;
+                font-size: 20px;
+            }}
+            QToolButton:hover {{ background-color: {COLORS['border']}; }}
+            QToolButton:disabled {{ color: {COLORS['muted']}; }}
+            """
+        )
+        self.mic_button.clicked.connect(self.start_voice)
+
+        self.send_button = QToolButton()
+        self.send_button.setText("➤")
+        self.send_button.setToolTip("Send message")
+        self.send_button.setAccessibleName("Send message")
         self.send_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.send_button.setMinimumHeight(42)
+        self.send_button.setFixedSize(44, 42)
         self.send_button.setStyleSheet(
             f"""
-            QPushButton {{
+            QToolButton {{
                 background-color: {COLORS['teal']};
                 color: white;
                 border: none;
                 border-radius: 11px;
-                padding: 9px 19px;
+                font-size: 20px;
                 font-weight: bold;
             }}
-            QPushButton:hover {{
-                background-color: {COLORS['forest']};
-            }}
-            QPushButton:disabled {{
-                background-color: {COLORS['sage']};
-            }}
+            QToolButton:hover {{ background-color: {COLORS['forest']}; }}
+            QToolButton:disabled {{ background-color: {COLORS['sage']}; }}
             """
         )
         self.send_button.clicked.connect(self.send_message)
 
         layout.addWidget(self.message_input, 1)
+        layout.addWidget(self.mic_button)
         layout.addWidget(self.send_button)
-
         return panel
 
     # --------------------------------------------------
@@ -570,23 +523,14 @@ class GiaWindow(QMainWindow):
             """
         )
 
-        descriptions = {
-            "Idle": "Gia is ready to listen",
-            "Listening": "Gia is listening to you...",
-            "Thinking": "Gia is preparing her response...",
-            "Speaking": "Gia is speaking while writing...",
-        }
-        self.voice_description.setText(descriptions[status])
+
 
     def set_busy(self, busy):
         self.message_input.setEnabled(not busy)
         self.send_button.setEnabled(not busy)
         self.mic_button.setEnabled(not busy)
 
-        if busy:
-            self.mic_button.setText("Gia is working...")
-        else:
-            self.mic_button.setText("🎙  Start listening")
+
 
     # --------------------------------------------------
     # START TEXT OR VOICE CONVERSATION
