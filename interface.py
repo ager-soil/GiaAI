@@ -4,13 +4,13 @@ import sys
 import threading
 import os
 
-from PySide6.QtCore import QByteArray, QPointF, QRectF, Qt, QThread, QTimer, Signal, QUrl
+from PySide6.QtCore import QByteArray, QPointF, QRectF, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import (
     QColor, QFont, QIcon, QPainter, QPixmap, QPen, QBrush,
     QLinearGradient, QRadialGradient, QPainterPath
 )
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWebEngineWidgets import QWebEngineView
+from hologram_widget import HologramWidget
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -621,19 +621,10 @@ class GiaWindow(QMainWindow):
         top_row.addWidget(self.model_status_label)
         layout.addLayout(top_row)
 
-        self.avatar_view = QWebEngineView(stage)
-        self.avatar_view.setObjectName("giaHologramView")
-        self.avatar_view.setMinimumHeight(270)
-        self.avatar_view.setStyleSheet(
-            "background: #00030A; border: none; border-radius: 14px;"
-        )
-        self.avatar_view.load(
-            QUrl.fromLocalFile(
-                os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                             "hologram-avatar.html")
-            )
-        )
-        layout.addWidget(self.avatar_view, 1)
+        self.avatar_widget = HologramWidget(stage)
+        self.avatar_widget.setObjectName("giaNativeHologram")
+        self.avatar_widget.setMinimumHeight(270)
+        layout.addWidget(self.avatar_widget, 1)
         return stage
 
     def show_workspace_notice(self, section):
@@ -1163,6 +1154,8 @@ class GiaWindow(QMainWindow):
         normalized = status.upper()
         if hasattr(self, "model_status_label"):
             self.model_status_label.setText(normalized)
+        if hasattr(self, "avatar_widget"):
+            self.avatar_widget.set_state(normalized.lower())
         if hasattr(self, "right_status_label"):
             self.right_status_label.setText(normalized)
         if hasattr(self, "left_activity_label"):
@@ -1248,6 +1241,7 @@ class GiaWindow(QMainWindow):
         self.mic_button.setToolTip("Transcribing recording…")
         self.mic_button.setAccessibleName("Transcribing recording")
         self.message_input.setPlaceholderText("Transcribing audio…")
+        self.set_status("Transcribing")
 
     def on_transcription_ready(self, transcript):
         self.message_input.setText(transcript)
