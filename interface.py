@@ -98,7 +98,6 @@ class GiaWorker(QThread):
         audio_queue = queue.Queue()
         audio_errors = []
         audio_thread = None
-        audio_shutdown = threading.Event()
         typing_started = False
 
         try:
@@ -123,36 +122,62 @@ class GiaWorker(QThread):
             self.typing_started.emit()
             typing_started = True
 
-            # Speak completed sentences in parallel with text generation.
-            def play_queued_sentences():
-                while not audio_shutdown.is_set():
-                    try:
-                        sentence = audio_queue.get(timeout=0.25)
-                    except queue.Empty:
-                        continue
-
-                    if sentence is None:
+            # Keep one audio device stream open and play multi-sentence batches.
+            # This avoids reopening the device for every sentence and reduces
+            # gaps caused by starting a separate TTS request for each line.
+            def drain_audio_queue():
+                while True:
+                    item = audio_queue.get()
+                    if item is None:
                         break
 
-                    try:
-                        if audio_shutdown.is_set():
-                            break
-                        self.status_changed.emit("Speaking")
-                        stream_speak(sentence)
-                    except Exception as error:
-                        audio_errors.append(str(error))
-                    finally:
-                        if not audio_shutdown.is_set():
-                            self.status_changed.emit("Thinking")
+            def play_queued_batches():
+                try:
+                    import sounddevice as sd
+
+                    with sd.RawOutputStream(
+                        samplerate=24000,
+                        channels=1,
+                        dtype="int16"
+                    ) as audio_output:
+                        while True:
+                            batch = audio_queue.get()
+                            if batch is None:
+                                break
+
+                            try:
+                                self.status_changed.emit("Speaking")
+                                stream_speak(batch, audio_output=audio_output)
+                            except Exception as error:
+                                audio_errors.append(str(error))
+                            finally:
+                                self.status_changed.emit("Thinking")
+
+                except Exception as error:
+                    audio_errors.append(str(error))
+                    # If the output device could not be opened, consume queued
+                    # items through the sentinel so shutdown remains orderly.
+                    drain_audio_queue()
 
             audio_thread = threading.Thread(
-                target=play_queued_sentences,
+                target=play_queued_batches,
                 name="GiaAudioStream",
-                daemon=True
+                daemon=False
             )
             audio_thread.start()
 
             text_buffer = ""
+            pending_sentences = []
+
+            def queue_speech_batch(force=False):
+                nonlocal pending_sentences
+                if not pending_sentences:
+                    return
+
+                batch_text = " ".join(pending_sentences).strip()
+                if force or len(pending_sentences) >= 3 or len(batch_text) >= 320:
+                    audio_queue.put(batch_text)
+                    pending_sentences = []
 
             def receive_text_chunk(chunk):
                 nonlocal text_buffer
@@ -161,7 +186,7 @@ class GiaWorker(QThread):
                 text_buffer += chunk
 
                 while True:
-                    match = re.search(r"(?<=[.!?])\s+", text_buffer)
+                    match = re.search(r"(?<=[.!?])\\s+", text_buffer)
                     if not match:
                         break
 
@@ -169,12 +194,14 @@ class GiaWorker(QThread):
                     text_buffer = text_buffer[match.end():]
 
                     if sentence:
-                        audio_queue.put(sentence)
+                        pending_sentences.append(sentence)
+                        queue_speech_batch()
 
             think_stream(user_text, receive_text_chunk, self.image_path)
 
             if text_buffer.strip():
-                audio_queue.put(text_buffer.strip())
+                pending_sentences.append(text_buffer.strip())
+            queue_speech_batch(force=True)
 
         except Exception as error:
             self.error_occurred.emit(str(error))
@@ -185,15 +212,11 @@ class GiaWorker(QThread):
                 self.response_finished.emit()
 
             if audio_thread is not None:
+                # The sentinel is FIFO: every queued speech batch is played
+                # before the audio worker exits. Never time out and discard
+                # paragraphs that are still waiting to be spoken.
                 audio_queue.put(None)
-                audio_thread.join(timeout=12)
-
-                # Do not keep the QThread or window hostage if audio playback stalls.
-                if audio_thread.is_alive():
-                    audio_shutdown.set()
-                    audio_errors.append(
-                        "Speech playback did not stop within 12 seconds."
-                    )
+                audio_thread.join()
 
             if audio_errors:
                 self.error_occurred.emit(
