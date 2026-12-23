@@ -10,7 +10,7 @@
 - **Image understanding:** Attach an image and ask Gia to analyse it.
 - **Local memory:** Saves conversation text in a SQLite database on the device and restores recent conversation history when Gia is reopened. No separate database server is required.
 - **Text-to-speech:** Generates spoken responses with Gemini TTS and plays them through the default audio output.
-- **3D holographic character:** A procedural Three.js character rendered locally in the desktop window, with real depth, animated hair strands, breathing, listening/thinking/speaking poses, expressions, and music-reactive movement.
+- **3D holographic character:** A procedural Three.js character rendered locally in the desktop window, with a batched particle-surface face, a faint 3D facial core, animated hair strands, breathing, listening/thinking/speaking poses, expressions, and music-reactive movement. The particle face uses one point-cloud draw call and is generated locally without external model downloads.
 - **Speech-aware animation:** Gia's TTS PCM amplitude drives subtle mouth movement while her voice is playing.
 - **Music Vibe Mode:** Automatically detects Windows system playback through WASAPI loopback (not the microphone), animates Gia's 3D character to the music energy and beat, and occasionally makes a short spoken remark when Gia is otherwise idle. Audio is analysed locally; the music is not uploaded.
 - **Assistant persona:** Configured with a calm, warm, gentle Indian style and concise replies.
