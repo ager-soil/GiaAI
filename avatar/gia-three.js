@@ -9,7 +9,7 @@ catch(e){if(fallback)fallback.hidden=false;console.error("Gia WebGL unavailable"
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.0));
 renderer.setSize(root.clientWidth||600,root.clientHeight||600,false);
 renderer.setClearColor(0x00030a,0);renderer.outputEncoding=THREE.sRGBEncoding;root.appendChild(renderer.domElement);
-const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(34,1,.1,40);camera.position.set(0,.05,11.2);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(34,1,.1,40);camera.position.set(0,.05,12.2);
 const cyan=0x36dfff,ice=0xb9f7ff,teal=0x20f0c0,blue=0x1689e8,green=0x45ff9a;
 const character=new THREE.Group();scene.add(character);
 const bodyGroup=new THREE.Group(),headGroup=new THREE.Group(),hairGroup=new THREE.Group();
@@ -73,13 +73,14 @@ window.setGiaEmotion=v=>{if(["neutral","happy","curious","confused","empathetic"
 window.setGiaMusic=(active,level,beat)=>{state.music=!!active;state.musicLevel=Math.max(0,Math.min(1,Number(level)||0));state.beat=!!beat;};
 window.setGiaSpeechLevel=v=>{state.speechLevel=Math.max(0,Math.min(1,Number(v)||0));};
 root.addEventListener("pointermove",e=>{const r=root.getBoundingClientRect();state.pointerX=((e.clientX-r.left)/Math.max(1,r.width)-.5)*2;state.pointerY=((e.clientY-r.top)/Math.max(1,r.height)-.5)*2;},{passive:true});
-let width=1,height=1;function resize(){width=Math.max(1,root.clientWidth);height=Math.max(1,root.clientHeight);camera.aspect=width/height;camera.position.z=width/height<.82?13.2:11.2;camera.updateProjectionMatrix();renderer.setSize(width,height,false);}
+let width=1,height=1;function resize(){width=Math.max(1,root.clientWidth);height=Math.max(1,root.clientHeight);camera.aspect=width/height;camera.position.z=width/height<.82?14.4:12.2;camera.updateProjectionMatrix();renderer.setSize(width,height,false);}
 if(typeof ResizeObserver!=="undefined")new ResizeObserver(resize).observe(root);else window.addEventListener("resize",resize);resize();
 const clock=new THREE.Clock();let lastFrame=0,hidden=document.hidden;document.addEventListener("visibilitychange",()=>hidden=document.hidden);
 renderer.domElement.addEventListener("webglcontextlost",e=>{e.preventDefault();if(fallback){fallback.hidden=false;fallback.textContent="3D rendering paused — WebGL context was lost.";}},false);
 function animate(now){requestAnimationFrame(animate);if(hidden||now-lastFrame<32)return;const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;lastFrame=now;
 const listening=state.mode==="listening"?1:0,thinking=state.mode==="thinking"?1:0,speaking=state.mode==="speaking"?1:0,music=state.music?state.musicLevel:0;
 bodyGroup.position.y+=(Math.sin(t*1.15)*.018+music*(state.beat ? .02 : .006)-bodyGroup.position.y)*Math.min(1,dt*5);
+headGroup.position.y=1.12+Math.sin(t*1.15-.22)*.009+music*.004;
 bodyGroup.rotation.z+=(Math.sin(t*.48)*.012+listening*.035-bodyGroup.rotation.z)*Math.min(1,dt*3);
 headGroup.rotation.y+=(state.pointerX*.16+thinking*.12-listening*.05-headGroup.rotation.y)*Math.min(1,dt*3);
 headGroup.rotation.x+=(-state.pointerY*.08+Math.sin(t*.45)*.018+thinking*.06-headGroup.rotation.x)*Math.min(1,dt*3);
