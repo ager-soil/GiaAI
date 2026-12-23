@@ -6,7 +6,7 @@ import re
 import sounddevice as sd
 import soundfile as sf
 from dotenv import load_dotenv
-from google import genai, types
+from google import genai
 
 
 load_dotenv()
@@ -29,7 +29,7 @@ GIA = (
 TEXT_MODEL = "gemini-3.5-flash-lite"
 TRANSCRIPTION_MODEL = "gemini-3.5-transcribe"
 TTS_MODEL = "gemini-3.8-flash-tts"
-IMAGE_MODEL = "gemini-3.1-flash-image"
+IMAGE_MODEL = "gemini-nano-banana-3"
 VOICE_NAME = "Sulafat"
 VOICE_STYLE = "calm, warm, and gentle Indian"
 
@@ -77,7 +77,7 @@ def generate_image(prompt, image_path=None):
     if not prompt:
         prompt = "Create an image based on the attached visual reference."
 
-    contents = [prompt]
+    contents = [{"type": "text", "text": prompt}]
 
     if image_path:
         import mimetypes
@@ -99,25 +99,20 @@ def generate_image(prompt, image_path=None):
                 "That image is larger than 20 MB. Please choose a smaller image."
             )
 
-        contents.append(
-            types.Part.from_bytes(data=image_bytes, mime_type=mime_type)
-        )
+        contents.append({
+            "type": "image",
+            "data": base64.b64encode(image_bytes).decode("utf-8"),
+            "mime_type": mime_type
+        })
 
-    response = client.models.generate_content(
+    interaction = client.interactions.create(
         model=IMAGE_MODEL,
-        contents=contents,
-        config={"response_modalities": ["IMAGE"]}
+        input=contents if len(contents) > 1 else prompt
     )
 
-    for candidate in response.candidates or []:
-        if not candidate.content:
-            continue
-        for part in candidate.content.parts or []:
-            if part.inline_data and part.inline_data.data:
-                image_data = part.inline_data.data
-                if isinstance(image_data, str):
-                    return base64.b64decode(image_data)
-                return image_data
+    generated_image = getattr(interaction, "output_image", None)
+    if generated_image and getattr(generated_image, "data", None):
+        return base64.b64decode(generated_image.data)
 
     raise RuntimeError(
         "Gemini did not return an image. Please try a clearer prompt."
