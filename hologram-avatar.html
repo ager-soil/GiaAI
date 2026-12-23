@@ -319,6 +319,24 @@ if (CONFIG.followPointer && !still) addEventListener('pointermove',e=>{ pointer.
 function hairLayer(target,g,list,time){ wipe(g); g.strokeStyle='#fff'; g.globalCompositeOperation='source-over'; strands(g,list,time); tint(g); sheen(g,list,time);
   target.globalCompositeOperation='lighter'; put(target,g); target.globalCompositeOperation='source-over'; }
 
+function drawMusicVisualizer(g, time) {
+  if (!musicActive) return;
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  const bars = 18, width = 11, gap = 9, startX = 640 - (bars * (width + gap) - gap) / 2;
+  for (let i = 0; i < bars; i++) {
+    const wave = .25 + .75 * Math.abs(Math.sin(time * (3.2 + musicEnergy * 3) + i * .62));
+    const height = 3 + musicEnergy * wave * (10 + musicBeatPulse * 17);
+    const x = startX + i * (width + gap);
+    const y = 1250 - height;
+    g.fillStyle = `rgba(90,245,205,${.24 + musicEnergy * .42})`;
+    g.shadowColor = 'rgba(60,255,210,.75)';
+    g.shadowBlur = 9;
+    g.fillRect(x, y, width, height);
+  }
+  g.restore();
+}
+
 function render(time) {
   pointer.x+=(pointer.tx-pointer.x)*.05; pointer.y+=(pointer.ty-pointer.y)*.05;
   const motion = STATE_MOTION[giaState], feeling = EMOTION_MOTION[giaEmotion];
@@ -359,17 +377,20 @@ function render(time) {
   out.save(); out.beginPath(); out.rect(-w,CY+16,w*3,H); out.clip();
   for (const [x,rx,a] of [[612,210,.4],[490,26,.3],[560,16,.28],[665,34,.3],[745,20,.32],[330,60,.12],[880,70,.12]]) blob(out,x,CY+10,rx,150,x===612?'20,130,200':CYAN,a*pulse);
   out.restore();
-  const groove = musicActive ? Math.sin(time * (1.8 + musicEnergy * 2.2)) * musicEnergy * 10 : 0;
-  const beatLean = musicActive ? musicBeatPulse * 5 : 0;
+  const groove = musicActive ? Math.sin(time * (1.8 + musicEnergy * 2.2)) * musicEnergy * 18 : 0;
+  const beatLean = musicActive ? musicBeatPulse * 9 : 0;
   const lean=pointer.x*5 + groove + beatLean;
-  // Music adds a restrained side-to-side sway while preserving the breathing motion.
-  out.save(); out.translate(lean,0); out.translate(CX,700);
-  if (musicActive) out.rotate(Math.sin(time * 2.1) * musicEnergy * .018 + beatLean * .001);
+  const danceBob = musicActive
+    ? Math.sin(time * 3.6) * musicEnergy * 7 - musicBeatPulse * 4 : 0;
+  // Music adds a fuller rhythmic sway and bounce while preserving breathing.
+  out.save(); out.translate(lean,danceBob); out.translate(CX,700);
+  if (musicActive) out.rotate(Math.sin(time * 2.1) * musicEnergy * .035 + beatLean * .001);
   out.scale(1,1+breath); out.translate(-CX,-700);
   put(out,g);
   for (const [b,a] of [[L.b1,.17],[L.b2,.17],[L.b3,.2]]) { out.globalAlpha=a*CONFIG.glow; put(out,b); }
   out.restore();
   out.globalAlpha=1; particles(out,time);
+  drawMusicVisualizer(out,time);
 }
 
 let quality=1;                                  // drops by itself on slow devices
