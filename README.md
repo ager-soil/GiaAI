@@ -18,7 +18,7 @@
 - Python
 - Google GenAI Python SDK (`google-genai`)
 - Gemini Interactions API
-- `sounddevice` for microphone recording, audio playback, and Windows WASAPI loopback capture
+- `sounddevice` for microphone recording and audio playback; `soundcard` for Windows system-audio loopback capture
 - `numpy` for lightweight local audio-level analysis
 - `soundfile` for WAV audio handling
 - `python-dotenv` for loading the API key from an environment file
