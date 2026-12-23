@@ -392,12 +392,10 @@ class GiaAvatar(QOpenGLWidget):
         from OpenGL.GL import (
             glClear, GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT,
             glMatrixMode, GL_PROJECTION, GL_MODELVIEW, glLoadIdentity,
-            glFrustum, glTranslatef, glRotatef, glScalef, glPushMatrix,
+            glFrustum, glTranslatef, glRotatef, glScalef,
             glPopMatrix, glColor4f, glBegin, glEnd, glVertex3f,
             GL_LINES
         )
-        from OpenGL.GLU import gluPerspective
-
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
         width = max(1, self.width())
         height = max(1, self.height())
@@ -405,7 +403,11 @@ class GiaAvatar(QOpenGLWidget):
 
         glMatrixMode(GL_PROJECTION)
         glLoadIdentity()
-        gluPerspective(34.0, aspect, 0.1, 40.0)
+        near_plane = 0.1
+        far_plane = 40.0
+        top = near_plane * math.tan(math.radians(34.0) / 2.0)
+        right = top * aspect
+        glFrustum(-right, right, -top, top, near_plane, far_plane)
 
         glMatrixMode(GL_MODELVIEW)
         glLoadIdentity()
