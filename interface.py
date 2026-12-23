@@ -1290,6 +1290,11 @@ class GiaWindow(QMainWindow):
         self.avatar_page_ready = bool(success)
         if self.avatar_page_ready:
             self.sync_avatar_state()
+            self.avatar_view.page().runJavaScript(
+                "window.setGiaMusic && window.setGiaMusic("
+                f"{'true' if getattr(self, 'music_active', False) else 'false'}, "
+                f"{getattr(self, 'music_level', 0.0):.4f}, false);"
+            )
 
     def sync_avatar_state(self):
         if not getattr(self, "avatar_page_ready", False):
@@ -1345,6 +1350,16 @@ class GiaWindow(QMainWindow):
             self.music_status_label.setToolTip(reason)
 
     def on_music_update(self, active, level, beat):
+        # Do not mistake Gia's own spoken replies or vibe remarks for music.
+        if (
+            self.is_worker_running()
+            or self.is_recording
+            or (
+                self.vibe_comment_worker is not None
+                and self.vibe_comment_worker.isRunning()
+            )
+        ):
+            return
         self.music_level = level
         if active != self.music_active:
             self.music_active = active
