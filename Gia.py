@@ -90,6 +90,12 @@ TTS_MODEL = "gemini-3.8-flash-tts"
 VOICE_NAME = "Sulafat"
 VOICE_STYLE = "warm, expressive, affectionate, playful Indian assistant"
 
+# Local-first conversation memory, stored outside the project folder.
+MEMORY_ROOT = Path(
+    os.getenv("LOCALAPPDATA") or (Path.home() / ".local" / "share")
+) / "Gia"
+MEMORY_DB = MEMORY_ROOT / "gia_memory.sqlite3"
+
 PERSONALITY_FILE = MEMORY_ROOT / "personality.json"
 
 def get_personality_text():
@@ -120,12 +126,6 @@ def get_system_instruction():
 
 
 last_id = None
-
-# Local-first conversation memory, stored outside the project folder.
-MEMORY_ROOT = Path(
-    os.getenv("LOCALAPPDATA") or (Path.home() / ".local" / "share")
-) / "Gia"
-MEMORY_DB = MEMORY_ROOT / "gia_memory.sqlite3"
 
 
 @contextmanager
