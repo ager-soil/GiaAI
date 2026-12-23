@@ -339,10 +339,23 @@ class GiaWindow(QMainWindow):
         layout.addWidget(heading)
         layout.addWidget(self.chat_scroll, 1)
 
-        self.add_message(
-            "Gia",
-            "Good day, sir. I'm ready whenever you need me."
-        )
+        # Restore the recent conversation from Gia's local SQLite memory.
+        try:
+            from Gia import get_memory_messages
+            saved_messages = get_memory_messages(limit=60)
+        except Exception as error:
+            saved_messages = []
+            print(f"Gia local memory could not be loaded: {error}")
+
+        if saved_messages:
+            for item in saved_messages:
+                sender = "You" if item["role"] == "user" else "Gia"
+                self.add_message(sender, item["content"])
+        else:
+            self.add_message(
+                "Gia",
+                "Good day, sir. I'm ready whenever you need me."
+            )
 
         return container
 
