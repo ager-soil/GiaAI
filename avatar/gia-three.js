@@ -19,34 +19,34 @@ function points(pos,col,size,opacity){const g=new THREE.BufferGeometry();g.setAt
 function ellipsoid(parent,n,rx,ry,rz,cx,cy,cz,seed,a,b,size,volume){const r=rng(seed),p=[],v=[],ca=new THREE.Color(a),cb=new THREE.Color(b);for(let i=0;i<n;i++){const z=r()*2-1,t=r()*Math.PI*2,q=Math.sqrt(1-z*z),rad=volume?Math.cbrt(r()):.92+r()*.08;p.push(cx+Math.cos(t)*q*rx*rad,cy+Math.sin(t)*q*ry*rad,cz+z*rz*rad);const c=ca.clone().lerp(cb,r()*.65);v.push(c.r,c.g,c.b);}const cloud=points(p,v,size,.8);parent.add(cloud.object);return cloud;}
 function curve(parent,coords,n,radius,seed,a,b,size){const r=rng(seed),curve=new THREE.CatmullRomCurve3(coords.map(p=>new THREE.Vector3(...p))),p=[],v=[],ca=new THREE.Color(a),cb=new THREE.Color(b);for(let i=0;i<n;i++){const t=r(),q=curve.getPoint(t),ang=r()*Math.PI*2,rad=(r()-.5)*radius;p.push(q.x+Math.cos(ang)*rad,q.y+Math.sin(ang)*rad,q.z+(r()-.5)*radius);const c=ca.clone().lerp(cb,r()*.6);v.push(c.r,c.g,c.b);}const cloud=points(p,v,size,.84);parent.add(cloud.object);return cloud.object;}
 // Particle bust, shoulders and neck — no solid meshes.
-ellipsoid(bodyGroup,3200,1.02,1.48,.43,0,-1.72,0,1001,0x0c7397,0x37e9d8,.017,false);
-ellipsoid(bodyGroup,1500,1.24,.42,.39,0,-.91,.02,1002,0x168fd0,0x5affd1,.017,false);
-ellipsoid(bodyGroup,700,.25,.48,.25,0,-.19,.08,1003,0x27b9dc,0x8af5ff,.016,false);
-curve(bodyGroup,[[-1.15,-1.02,.12],[-1.08,-1.62,.14],[-.82,-2.25,.16],[0,-3,.18],[.82,-2.25,.16],[1.15,-1.02,.12]],520,.025,1004,cyan,teal,.02);
-curve(bodyGroup,[[-1,-1.25,.18],[-.5,-1.12,.2],[0,-1.25,.22],[.58,-1.48,.2],[1,-1.55,.16]],260,.02,1005,green,cyan,.016);
+ellipsoid(bodyGroup,7600,1.02,1.48,.43,0,-1.72,0,1001,0x0c7397,0x37e9d8,.017,false);
+ellipsoid(bodyGroup,3600,1.24,.42,.39,0,-.91,.02,1002,0x168fd0,0x5affd1,.017,false);
+ellipsoid(bodyGroup,1700,.25,.48,.25,0,-.19,.08,1003,0x27b9dc,0x8af5ff,.016,false);
+curve(bodyGroup,[[-1.15,-1.02,.12],[-1.08,-1.62,.14],[-.82,-2.25,.16],[0,-3,.18],[.82,-2.25,.16],[1.15,-1.02,.12]],900,.025,1004,cyan,teal,.02);
+curve(bodyGroup,[[-1,-1.25,.18],[-.5,-1.12,.2],[0,-1.25,.22],[.58,-1.48,.2],[1,-1.55,.16]],460,.02,1005,green,cyan,.016);
 // Face silhouette sampled as a curved 3D particle field.
 const outline=[[.277,.78],[.027,.745],[-.164,.391],[-.382,.064],[-.55,-.177],[-.514,-.436],[-.3,-.636],[-.1,-.741],[.082,-.786],[.236,-.714],[.377,-.518],[.473,-.273],[.532,.005],[.555,.345],[.491,.627]];
 function inside(x,y){let ok=false;for(let i=0,j=outline.length-1;i<outline.length;j=i++){const a=outline[i],b=outline[j];if(((a[1]>y)!==(b[1]>y))&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])ok=!ok;}return ok;}
 const fr=rng(0x51a7c3),fp=[],fc=[],fcol=new THREE.Color();let tries=0;
-while(fp.length/3<6800&&tries<200000){tries++;const x=-.57+fr()*1.14,y=-.82+fr()*1.78;if(!inside(x,y))continue;const base=.33+.13*Math.sqrt(Math.max(0,1-(x/.68)**2))*Math.sqrt(Math.max(0,1-(y/1.02)**2));const cheeks=.055*Math.exp(-(((Math.abs(x)-.29)/.16)**2)-(((y+.17)/.23)**2));const nose=.13*Math.exp(-((x/.095)**2)-(((y+.08)/.31)**2));const sockets=-.045*Math.exp(-(((Math.abs(x)-.28)/.13)**2)-(((y-.12)/.105)**2));const z=base+cheeks+nose+sockets;fp.push(x+(fr()-.5)*.012,y+(fr()-.5)*.012,z+(fr()-.5)*.025);fcol.setHSL(y>.35?.53:(fr()>.8?.44:.52),.9,.54+fr()*.22);fc.push(fcol.r,fcol.g,fcol.b);}
-const face=points(fp,fc,.017,.83);headGroup.add(face.object);const faceParticleMaterial=face.material,faceParticles=face.object;
+while(fp.length/3<16000&&tries<200000){tries++;const x=-.57+fr()*1.14,y=-.82+fr()*1.78;if(!inside(x,y))continue;const base=.33+.13*Math.sqrt(Math.max(0,1-(x/.68)**2))*Math.sqrt(Math.max(0,1-(y/1.02)**2));const cheeks=.055*Math.exp(-(((Math.abs(x)-.29)/.16)**2)-(((y+.17)/.23)**2));const nose=.13*Math.exp(-((x/.095)**2)-(((y+.08)/.31)**2));const sockets=-.045*Math.exp(-(((Math.abs(x)-.28)/.13)**2)-(((y-.12)/.105)**2));const z=base+cheeks+nose+sockets;fp.push(x+(fr()-.5)*.012,y+(fr()-.5)*.012,z+(fr()-.5)*.025);fcol.setHSL(y>.35?.53:(fr()>.8?.44:.52),.9,.54+fr()*.22);fc.push(fcol.r,fcol.g,fcol.b);}
+const face=points(fp,fc,.0135,.86);headGroup.add(face.object);const faceParticleMaterial=face.material,faceParticles=face.object;
 const features=new THREE.Group();headGroup.add(features);
-curve(features,[[-.51,.28,.49],[-.37,.33,.53],[-.22,.29,.53]],100,.025,2001,ice,cyan,.018);
+curve(features,[[-.51,.28,.49],[-.37,.33,.53],[-.22,.29,.53]],180,.025,2001,ice,cyan,.018);
 curve(features,[[.22,.29,.53],[.37,.33,.53],[.51,.28,.49]],100,.025,2002,ice,cyan,.018);
-const eyeL=curve(features,[[-.49,.13,.53],[-.36,.10,.56],[-.22,.13,.53]],150,.018,2003,ice,teal,.021);
-const eyeR=curve(features,[[.22,.13,.53],[.36,.10,.56],[.49,.13,.53]],150,.018,2004,ice,teal,.021);
-ellipsoid(features,95,.055,.055,.035,-.355,.115,.565,2011,0x2cdbed,ice,.019,true);
+const eyeL=curve(features,[[-.49,.13,.53],[-.36,.10,.56],[-.22,.13,.53]],260,.018,2003,ice,teal,.021);
+const eyeR=curve(features,[[.22,.13,.53],[.36,.10,.56],[.49,.13,.53]],260,.018,2004,ice,teal,.021);
+ellipsoid(features,180,.055,.055,.035,-.355,.115,.565,2011,0x2cdbed,ice,.019,true);
 ellipsoid(features,95,.055,.055,.035,.355,.115,.565,2012,0x2cdbed,ice,.019,true);
-ellipsoid(features,36,.018,.026,.016,-.355,.115,.59,2013,0xe5ffff,ice,.014,true);
+ellipsoid(features,72,.018,.026,.016,-.355,.115,.59,2013,0xe5ffff,ice,.014,true);
 ellipsoid(features,36,.018,.026,.016,.355,.115,.59,2014,0xe5ffff,ice,.014,true);
-curve(features,[[.02,.12,.54],[.01,-.04,.58],[.06,-.18,.57],[.02,-.23,.55]],180,.022,2005,cyan,ice,.016);
-const mouth=curve(features,[[-.18,-.36,.55],[-.08,-.34,.58],[.02,-.36,.59],[.12,-.34,.58],[.20,-.36,.55]],180,.025,2006,ice,teal,.022);
-curve(features,[[-.17,-.385,.55],[-.08,-.43,.57],[.02,-.44,.58],[.12,-.43,.57],[.19,-.385,.55]],105,.016,2015,teal,blue,.015);
-curve(features,[[-.48,-.38,.48],[-.3,-.58,.5],[.02,-.66,.51],[.34,-.57,.5],[.48,-.38,.48]],220,.018,2007,cyan,blue,.014);
-const rim=outline.map(p=>[p[0],p[1],.49]);rim.push(rim[0]);curve(features,rim,600,.012,2008,cyan,teal,.016);
+curve(features,[[.02,.12,.54],[.01,-.04,.58],[.06,-.18,.57],[.02,-.23,.55]],300,.022,2005,cyan,ice,.016);
+const mouth=curve(features,[[-.18,-.36,.55],[-.08,-.34,.58],[.02,-.36,.59],[.12,-.34,.58],[.20,-.36,.55]],320,.025,2006,ice,teal,.022);
+curve(features,[[-.17,-.385,.55],[-.08,-.43,.57],[.02,-.44,.58],[.12,-.43,.57],[.19,-.385,.55]],190,.016,2015,teal,blue,.015);
+curve(features,[[-.48,-.38,.48],[-.3,-.58,.5],[.02,-.66,.51],[.34,-.57,.5],[.48,-.38,.48]],360,.018,2007,cyan,blue,.014);
+const rim=outline.map(p=>[p[0],p[1],.49]);rim.push(rim[0]);curve(features,rim,1000,.012,2008,cyan,teal,.016);
 // Hair is made from particles too: scalp, bun, long locks and animated filaments.
-ellipsoid(hairGroup,3100,.98,.94,.62,-.04,.67,-.18,3001,0x0876c5,0x35e8d0,.018,true);
-ellipsoid(hairGroup,780,.42,.31,.3,-.57,1.28,-.2,3002,0x168fe0,0x54f5c7,.018,true);
+ellipsoid(hairGroup,7200,.98,.94,.62,-.04,.67,-.18,3001,0x0876c5,0x35e8d0,.018,true);
+ellipsoid(hairGroup,1800,.42,.31,.3,-.57,1.28,-.2,3002,0x168fe0,0x54f5c7,.018,true);
 const locks=[
 [[-.55,.86,-.15],[-.95,.38,-.05],[-1.22,-.2,.02],[-1.32,-.92,.08],[-.95,-1.38,.08]],
 [[-.72,.78,-.12],[-1.1,.28,-.02],[-1.45,-.2,.03],[-1.42,-.82,.08],[-1.02,-1.12,.1]],
@@ -59,10 +59,10 @@ const locks=[
 [[-.7,1.12,-.22],[-.9,1.55,-.16],[-.45,1.82,-.1],[.08,1.78,-.04],[.48,1.35,.04]],
 [[-.3,1.38,-.24],[.02,1.8,-.2],[.48,1.86,-.12],[.82,1.48,-.06],[.92,1,.04]],
 [[.18,1.28,-.24],[.58,1.65,-.18],[.95,1.58,-.1],[1.12,1.08,-.02],[1.04,.68,.08]]
-];locks.forEach((c,i)=>curve(hairGroup,c,320,.065,3100+i,i%3===0?green:blue,teal,.018));
-const strandCount=100,samples=14,strandPos=new Float32Array(strandCount*samples*3),strandCol=new Float32Array(strandPos.length),strandDefs=[];
+];locks.forEach((c,i)=>curve(hairGroup,c,520,.065,3100+i,i%3===0?green:blue,teal,.018));
+const strandCount=140,samples=16,strandPos=new Float32Array(strandCount*samples*3),strandCol=new Float32Array(strandPos.length),strandDefs=[];
 for(let i=0;i<strandCount;i++){const side=i<50?-1:1,t=(i%50)/49,c=new THREE.Color(i%4===0?green:blue);strandDefs.push({x0:side*(.28+t*.55),y0:1.18-t*.42,x1:side*(.72+t*.72),y1:-.68-t*.72,bend:side*(.18+Math.sin(i*1.71)*.18),z:-.1+(i%7)*.035,phase:i*1.618,sway:.025+(i%5)*.009});for(let j=0;j<samples;j++){const k=(i*samples+j)*3;strandCol[k]=c.r;strandCol[k+1]=c.g;strandCol[k+2]=c.b;}}
-const strandCloud=points(strandPos,strandCol,.014,.55);hairGroup.add(strandCloud.object);
+const strandCloud=points(strandPos,strandCol,.0115,.62);hairGroup.add(strandCloud.object);
 const orbitGroup=new THREE.Group();character.add(orbitGroup);
 function ring(radius,tube,color,opacity){const g=new THREE.TorusGeometry(radius,tube,4,96),m=new THREE.MeshBasicMaterial({color,transparent:true,opacity,blending:THREE.AdditiveBlending,depthWrite:false});return new THREE.Mesh(g,m);}
 const ringA=ring(1.72,.006,0x29d7ee,.3),ringB=ring(1.92,.004,0x35f3a5,.22);ringA.rotation.x=1.18;ringB.rotation.x=1.42;ringA.position.y=ringB.position.y=-.55;orbitGroup.add(ringA,ringB);
