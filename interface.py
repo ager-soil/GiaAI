@@ -2,17 +2,19 @@ import queue
 import re
 import sys
 import threading
+import os
 
-from PySide6.QtCore import Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtCore import QByteArray, Qt, QThread, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication,
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMainWindow,
-    QPushButton,
     QToolButton,
     QScrollArea,
     QVBoxLayout,
@@ -41,6 +43,35 @@ COLORS = {
 
 
 # --------------------------------------------------
+# MATERIAL-STYLE ICONS
+# Render compact SVG icons locally; no external icon package required.
+# --------------------------------------------------
+
+MATERIAL_ICONS = {
+    "attach": '<path d="M16.5 6.5 8.9 14.1a3 3 0 0 1-4.2-4.2l8.1-8.1a4.5 4.5 0 0 1 6.4 6.4l-8.5 8.5a6 6 0 0 1-8.5-8.5l7.8-7.8"/>',
+    "mic": '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/>',
+    "send": '<path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/>',
+    "close": '<path d="m18 6-12 12M6 6l12 12"/>',
+}
+
+
+def material_icon(name, color="#174D3A", size=24):
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" '
+        'viewBox="0 0 24 24" fill="none" stroke="' + color + '" '
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+        + MATERIAL_ICONS[name] + '</svg>'
+    )
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
+    painter = QPainter(pixmap)
+    renderer.render(painter)
+    painter.end()
+    return QIcon(pixmap)
+
+
+# --------------------------------------------------
 # BACKGROUND WORKER
 # Streams text and queues sentence-sized TTS jobs.
 # Audio generation/playback runs alongside text generation.
@@ -54,10 +85,11 @@ class GiaWorker(QThread):
     response_finished = Signal()
     error_occurred = Signal(str)
 
-    def __init__(self, mode, message=""):
+    def __init__(self, mode, message="", image_path=None):
         super().__init__()
         self.mode = mode
         self.message = message
+        self.image_path = image_path
 
     def run(self):
         audio_queue = queue.Queue()
@@ -129,7 +161,7 @@ class GiaWorker(QThread):
                         audio_queue.put(sentence)
 
             try:
-                think_stream(user_text, receive_text_chunk)
+                think_stream(user_text, receive_text_chunk, self.image_path)
 
                 # Speak any final words that do not end in punctuation.
                 if text_buffer.strip():
@@ -167,6 +199,7 @@ class GiaWindow(QMainWindow):
         self.worker = None
         self.active_gia_message = None
         self.typing_dots = 0
+        self.selected_image_path = None
 
         self.typing_timer = QTimer(self)
         self.typing_timer.setInterval(350)
@@ -298,7 +331,7 @@ class GiaWindow(QMainWindow):
     # CHAT MESSAGE
     # --------------------------------------------------
 
-    def add_message(self, sender, message):
+    def add_message(self, sender, message, image_path=None):
         row = QHBoxLayout()
         row.setSpacing(8)
 
@@ -357,7 +390,20 @@ class GiaWindow(QMainWindow):
             row.addStretch()
 
         bubble_layout.addWidget(sender_label)
-        bubble_layout.addWidget(message_label)
+        if image_path and os.path.exists(image_path):
+            image_preview = QLabel()
+            image_pixmap = QPixmap(image_path)
+            image_preview.setPixmap(
+                image_pixmap.scaled(
+                    260, 190,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation
+                )
+            )
+            image_preview.setStyleSheet("border: none;")
+            bubble_layout.addWidget(image_preview)
+        if message:
+            bubble_layout.addWidget(message_label)
         self.chat_layout.addLayout(row)
 
         self.chat_scroll.verticalScrollBar().setValue(
@@ -424,19 +470,74 @@ class GiaWindow(QMainWindow):
             QFrame {{
                 background-color: {COLORS['surface']};
                 border: 1px solid {COLORS['border']};
-                border-radius: 16px;
+                border-radius: 18px;
             }}
             """
         )
 
-        layout = QHBoxLayout(panel)
-        layout.setContentsMargins(12, 8, 12, 8)
-        layout.setSpacing(10)
+        outer = QVBoxLayout(panel)
+        outer.setContentsMargins(12, 10, 12, 10)
+        outer.setSpacing(8)
+
+        # Attachment preview appears only after an image is selected.
+        self.attachment_preview = QWidget()
+        preview_layout = QHBoxLayout(self.attachment_preview)
+        preview_layout.setContentsMargins(4, 2, 4, 2)
+        preview_layout.setSpacing(8)
+
+        self.attachment_thumbnail = QLabel()
+        self.attachment_thumbnail.setFixedSize(54, 54)
+        self.attachment_thumbnail.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.attachment_thumbnail.setStyleSheet(
+            f"background: {COLORS['surface_soft']}; border-radius: 9px;"
+        )
+
+        self.attachment_name = QLabel()
+        self.attachment_name.setStyleSheet(
+            f"color: {COLORS['text']}; border: none; font-size: 9pt;"
+        )
+
+        self.remove_image_button = QToolButton()
+        self.remove_image_button.setIcon(material_icon("close", COLORS["muted"], 18))
+        self.remove_image_button.setToolTip("Remove attached image")
+        self.remove_image_button.setAccessibleName("Remove attached image")
+        self.remove_image_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.remove_image_button.setFixedSize(34, 34)
+        self.remove_image_button.setStyleSheet(
+            "QToolButton { background: transparent; border: none; border-radius: 17px; }"
+            f"QToolButton:hover {{ background: {COLORS['surface_soft']}; }}"
+        )
+        self.remove_image_button.clicked.connect(self.remove_image)
+
+        preview_layout.addWidget(self.attachment_thumbnail)
+        preview_layout.addWidget(self.attachment_name, 1)
+        preview_layout.addWidget(self.remove_image_button)
+        self.attachment_preview.hide()
+        outer.addWidget(self.attachment_preview)
+
+        composer = QHBoxLayout()
+        composer.setSpacing(8)
+
+        self.attach_button = QToolButton()
+        self.attach_button.setIcon(material_icon("attach", COLORS["muted"], 22))
+        self.attach_button.setToolTip("Attach an image")
+        self.attach_button.setAccessibleName("Attach an image")
+        self.attach_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.attach_button.setFixedSize(42, 42)
+        self.attach_button.setStyleSheet(
+            f"""
+            QToolButton {{
+                background: transparent; color: {COLORS['forest']};
+                border: none; border-radius: 12px;
+            }}
+            QToolButton:hover {{ background: {COLORS['surface_soft']}; }}
+            QToolButton:disabled {{ color: {COLORS['muted']}; }}
+            """
+        )
+        self.attach_button.clicked.connect(self.choose_image)
 
         self.message_input = QLineEdit()
-        self.message_input.setPlaceholderText(
-            "Write a message to Gia..."
-        )
+        self.message_input.setPlaceholderText("Write a message to Gia...")
         self.message_input.setMinimumHeight(42)
         self.message_input.setFont(QFont("Segoe UI", 10))
         self.message_input.setStyleSheet(
@@ -452,28 +553,25 @@ class GiaWindow(QMainWindow):
         self.message_input.returnPressed.connect(self.send_message)
 
         self.mic_button = QToolButton()
-        self.mic_button.setText("🎙")
+        self.mic_button.setIcon(material_icon("mic", COLORS["forest"], 22))
         self.mic_button.setToolTip("Speak to Gia")
         self.mic_button.setAccessibleName("Speak to Gia")
         self.mic_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.mic_button.setFixedSize(44, 42)
+        self.mic_button.setFixedSize(42, 42)
         self.mic_button.setStyleSheet(
             f"""
             QToolButton {{
                 background-color: {COLORS['surface_soft']};
-                color: {COLORS['forest']};
-                border: none;
-                border-radius: 11px;
-                font-size: 20px;
+                border: none; border-radius: 12px;
             }}
             QToolButton:hover {{ background-color: {COLORS['border']}; }}
-            QToolButton:disabled {{ color: {COLORS['muted']}; }}
+            QToolButton:disabled {{ background-color: {COLORS['surface_soft']}; }}
             """
         )
         self.mic_button.clicked.connect(self.start_voice)
 
         self.send_button = QToolButton()
-        self.send_button.setText("➤")
+        self.send_button.setIcon(material_icon("send", "#FFFFFF", 21))
         self.send_button.setToolTip("Send message")
         self.send_button.setAccessibleName("Send message")
         self.send_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -482,22 +580,60 @@ class GiaWindow(QMainWindow):
             f"""
             QToolButton {{
                 background-color: {COLORS['teal']};
-                color: white;
-                border: none;
-                border-radius: 11px;
-                font-size: 20px;
-                font-weight: bold;
+                border: none; border-radius: 13px;
             }}
             QToolButton:hover {{ background-color: {COLORS['forest']}; }}
+            QToolButton:pressed {{ background-color: #103B2C; }}
             QToolButton:disabled {{ background-color: {COLORS['sage']}; }}
             """
         )
         self.send_button.clicked.connect(self.send_message)
 
-        layout.addWidget(self.message_input, 1)
-        layout.addWidget(self.mic_button)
-        layout.addWidget(self.send_button)
+        composer.addWidget(self.attach_button)
+        composer.addWidget(self.message_input, 1)
+        composer.addWidget(self.mic_button)
+        composer.addWidget(self.send_button)
+        outer.addLayout(composer)
         return panel
+
+    def choose_image(self):
+        if self.is_worker_running():
+            return
+
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Choose an image for Gia",
+            "",
+            "Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.heic *.heif)"
+        )
+        if not path:
+            return
+
+        if os.path.getsize(path) > 20 * 1024 * 1024:
+            self.add_message(
+                "Gia",
+                "That image is larger than 20 MB. Please choose a smaller image."
+            )
+            return
+
+        self.selected_image_path = path
+        pixmap = QPixmap(path)
+        self.attachment_thumbnail.setPixmap(
+            pixmap.scaled(
+                52, 52,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation
+            )
+        )
+        self.attachment_name.setText(os.path.basename(path))
+        self.attachment_preview.show()
+        self.message_input.setFocus()
+
+    def remove_image(self):
+        self.selected_image_path = None
+        self.attachment_preview.hide()
+        self.attachment_thumbnail.clear()
+        self.attachment_name.clear()
 
     # --------------------------------------------------
     # STATUS AND BUSY STATE
@@ -529,6 +665,7 @@ class GiaWindow(QMainWindow):
         self.message_input.setEnabled(not busy)
         self.send_button.setEnabled(not busy)
         self.mic_button.setEnabled(not busy)
+        self.attach_button.setEnabled(not busy)
 
 
 
@@ -538,13 +675,18 @@ class GiaWindow(QMainWindow):
 
     def send_message(self):
         message = self.message_input.text().strip()
+        image_path = self.selected_image_path
 
-        if not message or self.is_worker_running():
+        if (not message and not image_path) or self.is_worker_running():
             return
 
-        self.add_message("You", message)
+        if image_path and not message:
+            message = "Please describe this image."
+
+        self.add_message("You", message, image_path=image_path)
         self.message_input.clear()
-        self.start_worker("text", message)
+        self.remove_image()
+        self.start_worker("text", message, image_path=image_path)
 
     def start_voice(self):
         if self.is_worker_running():
@@ -559,10 +701,10 @@ class GiaWindow(QMainWindow):
     def is_worker_running(self):
         return self.worker is not None and self.worker.isRunning()
 
-    def start_worker(self, mode, message=""):
+    def start_worker(self, mode, message="", image_path=None):
         self.set_busy(True)
 
-        self.worker = GiaWorker(mode, message)
+        self.worker = GiaWorker(mode, message, image_path)
         self.worker.status_changed.connect(self.set_status)
         self.worker.user_message_received.connect(
             lambda text: self.add_message("You", text)
