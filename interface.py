@@ -4,10 +4,10 @@ import sys
 import threading
 import os
 
-from PySide6.QtCore import QByteArray, QPointF, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QByteArray, QPointF, QRectF, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import (
     QColor, QFont, QIcon, QPainter, QPixmap, QPen, QBrush,
-    QLinearGradient, QRadialGradient, QPainterPath, QRectF
+    QLinearGradient, QRadialGradient, QPainterPath
 )
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
