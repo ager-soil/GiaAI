@@ -1,11 +1,12 @@
 import base64
 import io
 import os
+import re
 
 import sounddevice as sd
 import soundfile as sf
 from dotenv import load_dotenv
-from google import genai
+from google import genai, types
 
 
 load_dotenv()
@@ -28,10 +29,100 @@ GIA = (
 TEXT_MODEL = "gemini-3.5-flash-lite"
 TRANSCRIPTION_MODEL = "gemini-3.5-transcribe"
 TTS_MODEL = "gemini-3.8-flash-tts"
+IMAGE_MODEL = "gemini-3.1-flash-image"
 VOICE_NAME = "Sulafat"
 VOICE_STYLE = "calm, warm, and gentle Indian"
 
 last_id = None
+
+
+
+def is_image_generation_request(text):
+    """Recognize clear image-creation requests from typed or transcribed speech."""
+    if not text:
+        return False
+
+    value = text.strip().lower()
+    image_words = (
+        r"(?:image|picture|photo|illustration|artwork|wallpaper|logo|"
+        r"poster|portrait|landscape|thumbnail|icon|drawing|painting)"
+    )
+
+    creation_intent = (
+        r"\b(?:create|generate|make|draw|design|paint|illustrate|render)\b"
+        r".{0,100}\b" + image_words + r"\b"
+    )
+    request_intent = (
+        r"\b(?:i want|i need|can you make|could you create|please make|"
+        r"please create|show me)\b.{0,100}\b" + image_words + r"\b"
+    )
+    image_of = r"\b" + image_words + r"\s+of\b"
+
+    return bool(
+        re.search(creation_intent, value)
+        or re.search(request_intent, value)
+        or re.search(image_of, value)
+    )
+
+
+def generate_image(prompt, image_path=None):
+    """
+    Generate an image with Gemini and return its raw image bytes.
+
+    An optional attached image is included as a visual reference for edits.
+    This uses the existing Gemini API-key client and does not alter Gia's
+    normal text-conversation history.
+    """
+    prompt = (prompt or "").strip()
+    if not prompt:
+        prompt = "Create an image based on the attached visual reference."
+
+    contents = [prompt]
+
+    if image_path:
+        import mimetypes
+
+        mime_type, _ = mimetypes.guess_type(image_path)
+        if mime_type not in {
+            "image/jpeg", "image/png", "image/webp", "image/gif",
+            "image/bmp", "image/heic", "image/heif"
+        }:
+            raise ValueError(
+                "Please choose a supported image (JPG, PNG, WEBP, GIF, BMP or HEIC)."
+            )
+
+        with open(image_path, "rb") as image_file:
+            image_bytes = image_file.read()
+
+        if len(image_bytes) > 20 * 1024 * 1024:
+            raise ValueError(
+                "That image is larger than 20 MB. Please choose a smaller image."
+            )
+
+        contents.append(
+            types.Part.from_bytes(data=image_bytes, mime_type=mime_type)
+        )
+
+    response = client.models.generate_content(
+        model=IMAGE_MODEL,
+        contents=contents,
+        config={"response_modalities": ["IMAGE"]}
+    )
+
+    for candidate in response.candidates or []:
+        if not candidate.content:
+            continue
+        for part in candidate.content.parts or []:
+            if part.inline_data and part.inline_data.data:
+                image_data = part.inline_data.data
+                if isinstance(image_data, str):
+                    return base64.b64decode(image_data)
+                return image_data
+
+    raise RuntimeError(
+        "Gemini did not return an image. Please try a clearer prompt."
+    )
+
 
 
 def listen():
