@@ -1,5 +1,6 @@
 google-genai>=2.33.0
 sounddevice
+numpy>=2.3.0
 soundfile
 python-dotenv
 PySide6
