@@ -45,7 +45,9 @@ def is_image_generation_request(text):
     value = text.strip().lower()
     image_words = (
         r"(?:image|picture|photo|illustration|artwork|wallpaper|logo|"
-        r"poster|portrait|landscape|thumbnail|icon|drawing|painting)"
+        r"poster|portrait|landscape|thumbnail|icon|drawing|painting|"
+        r"cartoon|scene|character|mascot|sticker|avatar|banner|cover|"
+        r"background|sketch|visual)"
     )
 
     creation_intent = (
@@ -58,10 +60,24 @@ def is_image_generation_request(text):
     )
     image_of = r"\b" + image_words + r"\s+of\b"
 
+    # Avoid treating questions about image creation as requests to generate one.
+    if re.match(
+        r"^(?:how|what|why|when|where|explain|teach me|tell me about)\\b",
+        value
+    ):
+        return False
+
+    direct_drawing = (
+        r"\\b(?:(?:can|could) you |please )?"
+        r"(?:draw|paint|sketch|illustrate)\\s+(?:me\\s+)?"
+        r"(?:a|an|the)\\s+\\w+"
+    )
+
     return bool(
         re.search(creation_intent, value)
         or re.search(request_intent, value)
         or re.search(image_of, value)
+        or re.search(direct_drawing, value)
     )
 
 
