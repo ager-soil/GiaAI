@@ -13,15 +13,20 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
     QFileDialog,
     QFrame,
     QHBoxLayout,
     QGridLayout,
     QLabel,
+    QListWidget,
+    QListWidgetItem,
     QLineEdit,
     QMainWindow,
     QMessageBox,
+    QPushButton,
     QToolButton,
+    QInputDialog,
     QScrollArea,
     QVBoxLayout,
     QWidget,
@@ -550,40 +555,31 @@ class GiaWindow(QMainWindow):
         resource_grid.setContentsMargins(0, 2, 0, 0)
         resource_grid.setHorizontalSpacing(7)
         resource_grid.setVerticalSpacing(7)
-        shortcuts = [
-            ("Upcoming", "calendar"),
-            ("Files", "folder"),
-            ("Today's Events", "events"),
-            ("Management", "settings"),
-        ]
-        for index, (label, icon_name) in enumerate(shortcuts):
-            button = QToolButton()
-            button.setText(label)
-            button.setIcon(material_icon(icon_name, "#83EBD8", 19))
-            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setMinimumHeight(42)
-            button.setStyleSheet("""
-                QToolButton {
-                    color: #D8F1EE;
-                    background: #122B35;
-                    border: 1px solid #28505B;
-                    border-radius: 10px;
-                    padding: 7px 8px;
-                    text-align: left;
-                    font-size: 8pt;
-                    font-weight: 600;
-                }
-                QToolButton:hover {
-                    color: #8AF5DF;
-                    background: #193A43;
-                    border: 1px solid #4B9C98;
-                }
-            """)
-            button.clicked.connect(
-                lambda checked=False, name=label: self.show_workspace_notice(name)
-            )
-            resource_grid.addWidget(button, index // 2, index % 2)
+        button = QToolButton()
+        button.setText("Reminders")
+        button.setIcon(material_icon("calendar", "#83EBD8", 19))
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setMinimumHeight(44)
+        button.setStyleSheet("""
+            QToolButton {
+                color: #D8F1EE;
+                background: #122B35;
+                border: 1px solid #28505B;
+                border-radius: 10px;
+                padding: 8px 10px;
+                text-align: left;
+                font-size: 9pt;
+                font-weight: 600;
+            }
+            QToolButton:hover {
+                color: #8AF5DF;
+                background: #193A43;
+                border: 1px solid #4B9C98;
+            }
+        """)
+        button.clicked.connect(self.show_reminders_dialog)
+        resource_grid.addWidget(button, 0, 0, 1, 2)
         resource_layout.addLayout(resource_grid)
         resource_layout.addStretch()
         container_layout.addWidget(resources, 0)
@@ -1258,6 +1254,122 @@ class GiaWindow(QMainWindow):
 
 
     # --------------------------------------------------
+    # REMINDERS
+    # --------------------------------------------------
+
+    def show_reminders_dialog(self):
+        from datetime import datetime
+        from reminders import (
+            cancel_reminder, complete_reminder, create_reminder,
+            list_reminders, parse_reminder_text,
+        )
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Gia — Reminders")
+        dialog.setMinimumSize(560, 390)
+        dialog.setStyleSheet("""
+            QDialog { background: #08131B; color: #E4F2F1; }
+            QLabel { color: #D8F1EE; }
+            QListWidget {
+                background: #0B1B24; color: #E4F2F1;
+                border: 1px solid #28505B; border-radius: 10px;
+                padding: 6px; font-size: 10pt;
+            }
+            QListWidget::item { padding: 10px; border-bottom: 1px solid #19313A; }
+            QListWidget::item:selected { background: #16413F; }
+            QPushButton {
+                color: #D8F1EE; background: #122B35;
+                border: 1px solid #28505B; border-radius: 8px;
+                padding: 8px 12px; font-weight: 600;
+            }
+            QPushButton:hover { background: #193A43; border-color: #4B9C98; }
+        """)
+
+        layout = QVBoxLayout(dialog)
+        heading = QLabel("UPCOMING REMINDERS")
+        heading.setStyleSheet(
+            "color: #83EBD8; font-size: 10pt; font-weight: 700; letter-spacing: 1px;"
+        )
+        layout.addWidget(heading)
+        reminder_list = QListWidget()
+        layout.addWidget(reminder_list, 1)
+
+        def refresh():
+            reminder_list.clear()
+            for reminder in list_reminders():
+                due = datetime.fromisoformat(reminder["due_at"]).astimezone()
+                item = QListWidgetItem(
+                    f'{due.strftime("%a, %d %b %Y  •  %I:%M %p")}\n'
+                    f'{reminder["title"]}'
+                )
+                item.setData(Qt.ItemDataRole.UserRole, reminder["id"])
+                reminder_list.addItem(item)
+            if reminder_list.count() == 0:
+                reminder_list.addItem("No upcoming reminders.")
+
+        def selected_id():
+            item = reminder_list.currentItem()
+            return item.data(Qt.ItemDataRole.UserRole) if item else None
+
+        actions = QHBoxLayout()
+        add_button = QPushButton("＋  Add reminder")
+        complete_button = QPushButton("Mark completed")
+        cancel_button = QPushButton("Cancel reminder")
+        close_button = QPushButton("Close")
+        actions.addWidget(add_button)
+        actions.addWidget(complete_button)
+        actions.addWidget(cancel_button)
+        actions.addWidget(close_button)
+        layout.addLayout(actions)
+
+        def add_reminder():
+            phrase, accepted = QInputDialog.getText(
+                dialog, "Create reminder",
+                "What should Gia remind you about? Include a date and time:",
+                QLineEdit.EchoMode.Normal, "Remind me to ",
+            )
+            if not accepted or not phrase.strip():
+                return
+            try:
+                title, due_at = parse_reminder_text(phrase)
+                create_reminder(title, due_at)
+                QMessageBox.information(
+                    dialog, "Reminder scheduled",
+                    f"I'll remind you to {title} on "
+                    f"{due_at.astimezone().strftime('%d %b %Y at %I:%M %p')}."
+                )
+                refresh()
+            except Exception as error:
+                QMessageBox.warning(dialog, "Couldn't schedule reminder", str(error))
+
+        def complete_selected():
+            reminder_id = selected_id()
+            if not reminder_id:
+                QMessageBox.information(
+                    dialog, "Select a reminder", "Choose an upcoming reminder first."
+                )
+                return
+            complete_reminder(reminder_id)
+            refresh()
+
+        def cancel_selected():
+            reminder_id = selected_id()
+            if not reminder_id:
+                QMessageBox.information(
+                    dialog, "Select a reminder", "Choose an upcoming reminder first."
+                )
+                return
+            cancel_reminder(reminder_id)
+            refresh()
+
+        add_button.clicked.connect(add_reminder)
+        complete_button.clicked.connect(complete_selected)
+        cancel_button.clicked.connect(cancel_selected)
+        close_button.clicked.connect(dialog.accept)
+        refresh()
+        dialog.exec()
+
+    # --------------------------------------------------
     # START TEXT OR VOICE CONVERSATION
     # --------------------------------------------------
 
@@ -1270,6 +1382,25 @@ class GiaWindow(QMainWindow):
 
         if image_path and not message:
             message = "Please describe this image."
+
+        if not image_path and re.search(
+            r"\b(?:remind me|set a reminder|create a reminder)\b",
+            message, re.IGNORECASE
+        ):
+            self.add_message("You", message)
+            self.message_input.clear()
+            try:
+                from reminders import create_reminder, parse_reminder_text
+                title, due_at = parse_reminder_text(message)
+                create_reminder(title, due_at)
+                self.add_message(
+                    "Gia",
+                    f"Of course, sir. I'll remind you to {title} on "
+                    f"{due_at.astimezone().strftime('%d %b %Y at %I:%M %p')}."
+                )
+            except Exception as error:
+                self.add_message("Gia", f"I couldn't schedule that reminder: {error}")
+            return
 
         self.add_message("You", message, image_path=image_path)
         self.message_input.clear()
