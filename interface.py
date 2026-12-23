@@ -97,6 +97,9 @@ class GiaWorker(QThread):
     def run(self):
         audio_queue = queue.Queue()
         audio_errors = []
+        audio_thread = None
+        audio_shutdown = threading.Event()
+        typing_started = False
 
         try:
             # Import inside the worker so the GUI can initialize safely.
@@ -118,23 +121,29 @@ class GiaWorker(QThread):
 
             self.status_changed.emit("Thinking")
             self.typing_started.emit()
+            typing_started = True
 
-            # The audio consumer speaks completed sentences while the
-            # text producer continues receiving Gemini response chunks.
+            # Speak completed sentences in parallel with text generation.
             def play_queued_sentences():
-                while True:
-                    sentence = audio_queue.get()
+                while not audio_shutdown.is_set():
+                    try:
+                        sentence = audio_queue.get(timeout=0.25)
+                    except queue.Empty:
+                        continue
 
                     if sentence is None:
                         break
 
                     try:
+                        if audio_shutdown.is_set():
+                            break
                         self.status_changed.emit("Speaking")
                         stream_speak(sentence)
                     except Exception as error:
                         audio_errors.append(str(error))
                     finally:
-                        self.status_changed.emit("Thinking")
+                        if not audio_shutdown.is_set():
+                            self.status_changed.emit("Thinking")
 
             audio_thread = threading.Thread(
                 target=play_queued_sentences,
@@ -151,9 +160,8 @@ class GiaWorker(QThread):
                 self.text_chunk_received.emit(chunk)
                 text_buffer += chunk
 
-                # Queue each complete sentence for speech immediately.
                 while True:
-                    match = re.search(r"(?<=[.!?])\s+", text_buffer)
+                    match = re.search(r"(?<=[.!?])\\s+", text_buffer)
                     if not match:
                         break
 
@@ -163,28 +171,35 @@ class GiaWorker(QThread):
                     if sentence:
                         audio_queue.put(sentence)
 
-            try:
-                think_stream(user_text, receive_text_chunk, self.image_path)
+            think_stream(user_text, receive_text_chunk, self.image_path)
 
-                # Speak any final words that do not end in punctuation.
-                if text_buffer.strip():
-                    audio_queue.put(text_buffer.strip())
+            if text_buffer.strip():
+                audio_queue.put(text_buffer.strip())
 
+        except Exception as error:
+            self.error_occurred.emit(str(error))
+
+        finally:
+            # Always clear the typing state, including API and transcription errors.
+            if typing_started:
                 self.response_finished.emit()
 
-            finally:
+            if audio_thread is not None:
                 audio_queue.put(None)
-                audio_thread.join()
+                audio_thread.join(timeout=12)
+
+                # Do not keep the QThread or window hostage if audio playback stalls.
+                if audio_thread.is_alive():
+                    audio_shutdown.set()
+                    audio_errors.append(
+                        "Speech playback did not stop within 12 seconds."
+                    )
 
             if audio_errors:
                 self.error_occurred.emit(
                     "The text response was received, but speech playback "
                     f"encountered an issue: {audio_errors[0]}"
                 )
-
-        except Exception as error:
-            self.error_occurred.emit(str(error))
-
 
 
 # --------------------------------------------------
@@ -404,6 +419,7 @@ class GiaWindow(QMainWindow):
         self.active_gia_message = None
         self.typing_dots = 0
         self.selected_image_path = None
+        self._close_when_worker_finishes = False
 
         self.typing_timer = QTimer(self)
         self.typing_timer.setInterval(350)
@@ -674,13 +690,16 @@ class GiaWindow(QMainWindow):
         if image_path and os.path.exists(image_path):
             image_preview = QLabel()
             image_pixmap = QPixmap(image_path)
-            image_preview.setPixmap(
-                image_pixmap.scaled(
-                    260, 190,
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation
+            if image_pixmap.isNull():
+                image_preview.setText("Image preview unavailable")
+            else:
+                image_preview.setPixmap(
+                    image_pixmap.scaled(
+                        260, 190,
+                        Qt.AspectRatioMode.KeepAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation
+                    )
                 )
-            )
             image_preview.setStyleSheet("border: none;")
             bubble_layout.addWidget(image_preview)
         if message:
@@ -890,22 +909,30 @@ class GiaWindow(QMainWindow):
         if not path:
             return
 
-        if os.path.getsize(path) > 20 * 1024 * 1024:
-            self.add_message(
-                "Gia",
-                "That image is larger than 20 MB. Please choose a smaller image."
-            )
+        try:
+            if os.path.getsize(path) > 20 * 1024 * 1024:
+                self.add_message(
+                    "Gia",
+                    "That image is larger than 20 MB. Please choose a smaller image."
+                )
+                return
+        except OSError as error:
+            self.add_message("Gia", f"I couldn't access that image: {error}")
             return
 
         self.selected_image_path = path
         pixmap = QPixmap(path)
-        self.attachment_thumbnail.setPixmap(
-            pixmap.scaled(
-                52, 52,
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation
+        if pixmap.isNull():
+            self.attachment_thumbnail.setText("No preview")
+        else:
+            self.attachment_thumbnail.setText("")
+            self.attachment_thumbnail.setPixmap(
+                pixmap.scaled(
+                    52, 52,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation
+                )
             )
-        )
         self.attachment_name.setText(os.path.basename(path))
         self.attachment_preview.show()
         self.message_input.setFocus()
@@ -914,6 +941,7 @@ class GiaWindow(QMainWindow):
         self.selected_image_path = None
         self.attachment_preview.hide()
         self.attachment_thumbnail.clear()
+        self.attachment_thumbnail.setText("")
         self.attachment_name.clear()
 
     # --------------------------------------------------
@@ -1020,13 +1048,25 @@ class GiaWindow(QMainWindow):
         self.worker = None
         self.message_input.setFocus()
 
+        if self._close_when_worker_finishes:
+            self._close_when_worker_finishes = False
+            QTimer.singleShot(0, self.close)
+
     # --------------------------------------------------
     # WINDOW CLOSE
     # --------------------------------------------------
 
     def closeEvent(self, event):
         if self.is_worker_running():
-            self.worker.wait()
+            # Network calls cannot be safely force-killed. Keep the window
+            # responsive and close automatically when the worker has cleaned up.
+            self._close_when_worker_finishes = True
+            self.setWindowTitle("Gia — Finishing current task…")
+            self.status_label.setText("● FINISHING")
+            self.set_busy(True)
+            event.ignore()
+            return
+
         event.accept()
 
 
