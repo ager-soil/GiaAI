@@ -1,6 +1,5 @@
 """Persistent reminders and Windows Task Scheduler integration for Gia."""
 
-import getpass
 import html
 import os
 import re
@@ -9,9 +8,8 @@ import subprocess
 import sys
 import tempfile
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 from dateparser.search import search_dates
 
@@ -113,7 +111,7 @@ def _task_xml(reminder_id, due_at):
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>Gia reminder {reminder_id}</Description></RegistrationInfo>
   <Triggers><TimeTrigger><StartBoundary>{start}</StartBoundary><Enabled>true</Enabled></TimeTrigger></Triggers>
-  <Principals><Principal id="Author"><UserId>{html.escape(getpass.getuser())}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Principals><Principal id="Author"><UserId>{html.escape(subprocess.run(["whoami"], capture_output=True, text=True, check=True).stdout.strip())}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
@@ -227,12 +225,6 @@ def deliver_reminder(reminder_id):
         ).fetchone()
         if not row or row["status"] != "pending":
             return False
-        connection.execute(
-            "UPDATE reminders SET status = 'fired', notified_at = ? "
-            "WHERE id = ? AND status = 'pending'",
-            (datetime.now().astimezone().isoformat(), reminder_id),
-        )
-
     from winotify import Notification
     toast = Notification(
         app_id="Gia Personal Assistant",
@@ -241,4 +233,11 @@ def deliver_reminder(reminder_id):
         duration="long",
     )
     toast.show()
+
+    with _connect() as connection:
+        connection.execute(
+            "UPDATE reminders SET status = 'fired', notified_at = ? "
+            "WHERE id = ? AND status = 'pending'",
+            (datetime.now().astimezone().isoformat(), reminder_id),
+        )
     return True
