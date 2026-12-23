@@ -6,23 +6,35 @@ from pathlib import Path
 from datetime import datetime, timezone
 from contextlib import contextmanager
 
-import sounddevice as sd
-import soundfile as sf
 from dotenv import load_dotenv
 from google import genai
+from google.genai import types
 
 
 load_dotenv()
 
 API_KEY = os.getenv("GEMINI_API_KEY")
+client = None
 
-if not API_KEY:
-    raise ValueError("Gemini API key not found!")
 
-client = genai.Client(
-    api_key=API_KEY,
-    http_options={"api_version": "v1beta"}
-)
+def get_client():
+    """Create the Gemini client only when an online feature is requested."""
+    global client
+
+    if client is not None:
+        return client
+
+    api_key = API_KEY or os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise RuntimeError(
+            "Gemini API key not found. Add GEMINI_API_KEY to your .env file."
+        )
+
+    client = genai.Client(
+        api_key=api_key,
+        http_options={"api_version": "v1beta", "timeout": 120000}
+    )
+    return client
 
 GIA = """
 You are Gia, the user's personal AI secretary. Your personality is openly
@@ -153,23 +165,27 @@ def _restart_memory_context(current_text):
 
 def listen():
     """Record a four-second voice clip and transcribe it."""
+    import sounddevice as sd
+    import soundfile as sf
+
     audio = sd.rec(64000, samplerate=16000, channels=1)
     sd.wait()
 
     wav = io.BytesIO()
     sf.write(wav, audio, 16000, format="WAV")
-    data = base64.b64encode(wav.getvalue()).decode()
 
-    response = client.interactions.create(
+    response = get_client().models.generate_content(
         model=TRANSCRIPTION_MODEL,
-        input=[{
-            "type": "audio",
-            "data": data,
-            "mime_type": "audio/wav"
-        }]
+        contents=[
+            types.Part.from_bytes(
+                data=wav.getvalue(),
+                mime_type="audio/wav"
+            )
+        ]
     )
 
-    return response.output_text
+    transcript = getattr(response, "text", None) or ""
+    return transcript.strip()
 
 
 def think(text):
@@ -180,7 +196,7 @@ def think(text):
     request_text = (
         f"{context}\n\nCurrent user message: {text}" if context else text
     )
-    response = client.interactions.create(
+    response = get_client().interactions.create(
         model=TEXT_MODEL,
         input=request_text,
         system_instruction=GIA,
@@ -225,7 +241,7 @@ def think_stream(text, on_text, image_path=None):
     else:
         interaction_input = request_text
 
-    stream = client.interactions.create(
+    stream = get_client().interactions.create(
         model=TEXT_MODEL,
         input=interaction_input,
         system_instruction=GIA,
@@ -234,11 +250,15 @@ def think_stream(text, on_text, image_path=None):
     )
 
     response_parts = []
+    pending_interaction_id = None
+    stream_completed = False
+
     for event in stream:
         if event.event_type == "interaction.created":
             interaction = getattr(event, "interaction", None)
-            if interaction and getattr(interaction, "id", None):
-                last_id = interaction.id
+            if interaction:
+                pending_interaction_id = getattr(interaction, "id", None)
+
         elif event.event_type == "step.delta":
             delta = getattr(event, "delta", None)
             if (
@@ -249,13 +269,32 @@ def think_stream(text, on_text, image_path=None):
                 text_chunk = delta.text
                 response_parts.append(text_chunk)
                 on_text(text_chunk)
+
         elif event.event_type == "interaction.completed":
             interaction = getattr(event, "interaction", None)
-            if interaction:
-                interaction_status = getattr(interaction, "status", None)
-                interaction_id = getattr(interaction, "id", None)
-                if interaction_id and interaction_status != "requires_continuation":
-                    last_id = interaction_id
+            interaction_status = (
+                getattr(interaction, "status", None) if interaction else None
+            )
+            interaction_id = (
+                getattr(interaction, "id", None) if interaction else None
+            )
+
+            if interaction_status in {"failed", "incomplete", "requires_action"}:
+                raise RuntimeError(
+                    f"Gemini ended the response with status: {interaction_status}."
+                )
+
+            if interaction_id and interaction_status != "requires_continuation":
+                pending_interaction_id = interaction_id
+            stream_completed = True
+
+    if not stream_completed:
+        raise RuntimeError(
+            "Gia's response stream ended before Gemini confirmed completion."
+        )
+
+    if pending_interaction_id:
+        last_id = pending_interaction_id
 
     answer = "".join(response_parts)
     if answer.strip():
@@ -272,7 +311,9 @@ def stream_speak(text):
     if not text or not text.strip():
         return
 
-    response_stream = client.models.generate_content_stream(
+    import sounddevice as sd
+
+    response_stream = get_client().models.generate_content_stream(
         model=TTS_MODEL,
         contents=[{
             "role": "user",
