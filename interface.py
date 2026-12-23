@@ -1,6 +1,9 @@
+import queue
+import re
 import sys
+import threading
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QApplication,
@@ -38,13 +41,16 @@ COLORS = {
 
 # --------------------------------------------------
 # BACKGROUND WORKER
-# Runs listening, Gemini and speech away from the UI.
+# Streams text and queues sentence-sized TTS jobs.
+# Audio generation/playback runs alongside text generation.
 # --------------------------------------------------
 
 class GiaWorker(QThread):
     status_changed = Signal(str)
     user_message_received = Signal(str)
-    response_received = Signal(str)
+    typing_started = Signal()
+    text_chunk_received = Signal(str)
+    response_finished = Signal()
     error_occurred = Signal(str)
 
     def __init__(self, mode, message=""):
@@ -53,17 +59,21 @@ class GiaWorker(QThread):
         self.message = message
 
     def run(self):
+        audio_queue = queue.Queue()
+        audio_errors = []
+
         try:
-            # Import only inside the worker. This keeps the GUI
-            # independent from Gia's microphone and API startup.
-            from Gia import listen, think, speak
+            # Import inside the worker so the GUI can initialize safely.
+            from Gia import listen, think_stream, stream_speak
 
             if self.mode == "voice":
                 self.status_changed.emit("Listening")
                 user_text = listen()
 
                 if not user_text or not user_text.strip():
-                    raise RuntimeError("I couldn't hear any speech. Please try again.")
+                    raise RuntimeError(
+                        "I couldn't hear any speech. Please try again."
+                    )
 
                 user_text = user_text.strip()
                 self.user_message_received.emit(user_text)
@@ -71,15 +81,70 @@ class GiaWorker(QThread):
                 user_text = self.message.strip()
 
             self.status_changed.emit("Thinking")
-            answer = think(user_text)
+            self.typing_started.emit()
 
-            if not answer or not answer.strip():
-                raise RuntimeError("Gia received an empty response from Gemini.")
+            # The audio consumer speaks completed sentences while the
+            # text producer continues receiving Gemini response chunks.
+            def play_queued_sentences():
+                while True:
+                    sentence = audio_queue.get()
 
-            self.response_received.emit(answer.strip())
+                    if sentence is None:
+                        break
 
-            self.status_changed.emit("Speaking")
-            speak(answer.strip())
+                    try:
+                        self.status_changed.emit("Speaking")
+                        stream_speak(sentence)
+                    except Exception as error:
+                        audio_errors.append(str(error))
+                    finally:
+                        self.status_changed.emit("Thinking")
+
+            audio_thread = threading.Thread(
+                target=play_queued_sentences,
+                name="GiaAudioStream",
+                daemon=True
+            )
+            audio_thread.start()
+
+            text_buffer = ""
+
+            def receive_text_chunk(chunk):
+                nonlocal text_buffer
+
+                self.text_chunk_received.emit(chunk)
+                text_buffer += chunk
+
+                # Queue each complete sentence for speech immediately.
+                while True:
+                    match = re.search(r"(?<=[.!?])\s+", text_buffer)
+                    if not match:
+                        break
+
+                    sentence = text_buffer[:match.start()].strip()
+                    text_buffer = text_buffer[match.end():]
+
+                    if sentence:
+                        audio_queue.put(sentence)
+
+            try:
+                think_stream(user_text, receive_text_chunk)
+
+                # Speak any final words that do not end in punctuation.
+                if text_buffer.strip():
+                    audio_queue.put(text_buffer.strip())
+
+                self.response_finished.emit()
+
+            finally:
+                audio_queue.put(None)
+                audio_thread.join()
+
+            if audio_errors:
+                self.error_occurred.emit(
+                    "The text response was received, but speech playback "
+                    f"encountered an issue: {audio_errors[0]}"
+                )
 
         except Exception as error:
             self.error_occurred.emit(str(error))
@@ -99,6 +164,12 @@ class GiaWindow(QMainWindow):
         self.resize(1100, 750)
 
         self.worker = None
+        self.active_gia_message = None
+        self.typing_dots = 0
+
+        self.typing_timer = QTimer(self)
+        self.typing_timer.setInterval(350)
+        self.typing_timer.timeout.connect(self.animate_typing_indicator)
 
         self.build_interface()
         self.set_status("Idle")
@@ -289,10 +360,58 @@ class GiaWindow(QMainWindow):
         bubble_layout.addWidget(message_label)
         self.chat_layout.addLayout(row)
 
-        # Scroll to the newest message after the layout updates.
         self.chat_scroll.verticalScrollBar().setValue(
             self.chat_scroll.verticalScrollBar().maximum()
         )
+
+        return message_label
+
+    # --------------------------------------------------
+    # LIVE TYPING INDICATOR AND STREAMED TEXT
+    # --------------------------------------------------
+
+    def show_typing_indicator(self):
+        self.active_gia_message = self.add_message("Gia", "Gia is typing")
+        self.typing_dots = 0
+        self.typing_timer.start()
+
+    def animate_typing_indicator(self):
+        if self.active_gia_message is None:
+            self.typing_timer.stop()
+            return
+
+        self.typing_dots = (self.typing_dots + 1) % 4
+        self.active_gia_message.setText(
+            "Gia is typing" + "." * self.typing_dots
+        )
+
+    def append_response_chunk(self, chunk):
+        if self.active_gia_message is None:
+            self.active_gia_message = self.add_message("Gia", "")
+
+        self.typing_timer.stop()
+
+        current_text = self.active_gia_message.text()
+        if current_text.startswith("Gia is typing"):
+            current_text = ""
+
+        self.active_gia_message.setText(current_text + chunk)
+
+        self.chat_scroll.verticalScrollBar().setValue(
+            self.chat_scroll.verticalScrollBar().maximum()
+        )
+
+    def finish_streamed_text(self):
+        self.typing_timer.stop()
+
+        if self.active_gia_message is not None:
+            final_text = self.active_gia_message.text()
+            if final_text.startswith("Gia is typing"):
+                self.active_gia_message.setText(
+                    "I'm sorry sir, I couldn't generate a response."
+                )
+
+        self.active_gia_message = None
 
     # --------------------------------------------------
     # VOICE PANEL
@@ -454,8 +573,8 @@ class GiaWindow(QMainWindow):
         descriptions = {
             "Idle": "Gia is ready to listen",
             "Listening": "Gia is listening to you...",
-            "Thinking": "Gia is processing your request...",
-            "Speaking": "Gia is responding...",
+            "Thinking": "Gia is preparing her response...",
+            "Speaking": "Gia is speaking while writing...",
         }
         self.voice_description.setText(descriptions[status])
 
@@ -470,7 +589,7 @@ class GiaWindow(QMainWindow):
             self.mic_button.setText("🎙  Start listening")
 
     # --------------------------------------------------
-    # START TEXT CONVERSATION
+    # START TEXT OR VOICE CONVERSATION
     # --------------------------------------------------
 
     def send_message(self):
@@ -482,10 +601,6 @@ class GiaWindow(QMainWindow):
         self.add_message("You", message)
         self.message_input.clear()
         self.start_worker("text", message)
-
-    # --------------------------------------------------
-    # START VOICE CONVERSATION
-    # --------------------------------------------------
 
     def start_voice(self):
         if self.is_worker_running():
@@ -508,20 +623,18 @@ class GiaWindow(QMainWindow):
         self.worker.user_message_received.connect(
             lambda text: self.add_message("You", text)
         )
-        self.worker.response_received.connect(
-            lambda answer: self.add_message("Gia", answer)
-        )
+        self.worker.typing_started.connect(self.show_typing_indicator)
+        self.worker.text_chunk_received.connect(self.append_response_chunk)
+        self.worker.response_finished.connect(self.finish_streamed_text)
         self.worker.error_occurred.connect(self.on_ai_error)
         self.worker.finished.connect(self.on_worker_finished)
         self.worker.start()
 
     def on_ai_error(self, error):
-        self.add_message(
-            "Gia",
-            f"Sorry sir, something went wrong: {error}"
-        )
+        self.add_message("Gia", f"Sorry sir, something went wrong: {error}")
 
     def on_worker_finished(self):
+        self.typing_timer.stop()
         self.set_status("Idle")
         self.set_busy(False)
         self.worker = None
