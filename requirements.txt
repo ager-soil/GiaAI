@@ -1,6 +1,7 @@
 google-genai>=2.33.0
 sounddevice
 numpy>=2.3.0
+soundcard>=0.4.3
 soundfile
 python-dotenv
 PySide6
