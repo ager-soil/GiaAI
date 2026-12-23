@@ -74,7 +74,7 @@ const clock=new THREE.Clock();let lastFrame=0,hidden=document.hidden;document.ad
 renderer.domElement.addEventListener("webglcontextlost",e=>{e.preventDefault();if(fallback){fallback.hidden=false;fallback.textContent="3D rendering paused — WebGL context was lost.";}},false);
 function animate(now){requestAnimationFrame(animate);if(hidden||now-lastFrame<32)return;const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;lastFrame=now;
 const listening=state.mode==="listening"?1:0,thinking=state.mode==="thinking"?1:0,speaking=state.mode==="speaking"?1:0,music=state.music?state.musicLevel:0;
-bodyGroup.position.y+=(Math.sin(t*1.15)*.018+music*(state.beat?.02:.006)-bodyGroup.position.y)*Math.min(1,dt*5);
+bodyGroup.position.y+=(Math.sin(t*1.15)*.018+music*(state.beat ? .02 : .006)-bodyGroup.position.y)*Math.min(1,dt*5);
 bodyGroup.rotation.z+=(Math.sin(t*.48)*.012+listening*.035-bodyGroup.rotation.z)*Math.min(1,dt*3);
 headGroup.rotation.y+=(state.pointerX*.16+thinking*.12-listening*.05-headGroup.rotation.y)*Math.min(1,dt*3);
 headGroup.rotation.x+=(-state.pointerY*.08+Math.sin(t*.45)*.018+thinking*.06-headGroup.rotation.x)*Math.min(1,dt*3);
@@ -87,7 +87,7 @@ eyeL.scale.set(1,state.emotion==="happy"||state.emotion==="excited"?1.12:1,1);
 eyeR.scale.copy(eyeL.scale);
 faceParticleMaterial.opacity=.72+Math.sin(t*1.8)*.055+listening*.06;
 faceParticles.scale.set(1+music*.008,1+music*.012,1);
-hairGroup.rotation.z+=(Math.sin(t*.55)*.018+music*.035+(state.beat?.018:0)-hairGroup.rotation.z)*Math.min(1,dt*3);
+hairGroup.rotation.z+=(Math.sin(t*.55)*.018+music*.035+(state.beat ? .018 : 0)-hairGroup.rotation.z)*Math.min(1,dt*3);
 const attr=strandCloud.geometry.attributes.position.array;
 for(let i=0;i<strandDefs.length;i++){const d=strandDefs[i];for(let j=0;j<samples;j++){const q=j/(samples-1),u=1-q,k=(i*samples+j)*3;attr[k]=u*u*u*d.x0+3*u*u*q*(d.x0+d.bend)+3*u*q*q*(d.x1-d.bend)+q*q*q*d.x1+Math.sin(t*1.35+d.phase-q*3.8)*d.sway*(.65+music*1.8)*q*q;attr[k+1]=u*u*u*d.y0+3*u*u*q*(d.y0+.18)+3*u*q*q*(d.y1+.35)+q*q*q*d.y1+Math.cos(t*.9+d.phase-q*3.1)*d.sway*.35*q*q;attr[k+2]=d.z+Math.sin(t*.8+d.phase)*.018*q;}}
 strandCloud.geometry.attributes.position.needsUpdate=true;
