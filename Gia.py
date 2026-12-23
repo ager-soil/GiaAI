@@ -25,6 +25,12 @@ GIA = (
     "Call me sir. Answer in two short sentences."
 )
 
+TEXT_MODEL = "gemini-3.5-flash-lite"
+TRANSCRIPTION_MODEL = "gemini-3.5-transcribe"
+TTS_MODEL = "gemini-3.8-flash-tts"
+VOICE_NAME = "Sulafat"
+VOICE_STYLE = "calm, warm, and gentle Indian"
+
 last_id = None
 
 
@@ -38,7 +44,7 @@ def listen():
     data = base64.b64encode(wav.getvalue()).decode()
 
     response = client.interactions.create(
-        model="gemini-3.5-transcribe",
+        model=TRANSCRIPTION_MODEL,
         input=[{
             "type": "audio",
             "data": data,
@@ -54,7 +60,7 @@ def think(text):
     global last_id
 
     response = client.interactions.create(
-        model="gemini-3.5-flash-lite",
+        model=TEXT_MODEL,
         input=text,
         system_instruction=GIA,
         previous_interaction_id=last_id
@@ -64,34 +70,98 @@ def think(text):
     return response.output_text
 
 
-def speak(text):
-    """Generate Gia's spoken response and play it."""
-    style = {
-        "type": "speech_metadata",
-        "style": "calm, warm, and gentle Indian"
-    }
+def think_stream(text, on_text):
+    """
+    Stream Gemini's response as text deltas.
 
-    response = client.interactions.create(
-        model="gemini-3.8-flash-tts",
-        input=[{
-            "type": "text",
-            "text": text,
-            "annotations": [style]
+    on_text receives each small text chunk as soon as Gemini sends it.
+    The final interaction ID is saved for the next conversational turn.
+    """
+    global last_id
+
+    stream = client.interactions.create(
+        model=TEXT_MODEL,
+        input=text,
+        system_instruction=GIA,
+        previous_interaction_id=last_id,
+        stream=True
+    )
+
+    response_parts = []
+
+    for event in stream:
+        if event.event_type == "interaction.created":
+            interaction = getattr(event, "interaction", None)
+            if interaction and getattr(interaction, "id", None):
+                last_id = interaction.id
+
+        elif event.event_type == "step.delta":
+            delta = getattr(event, "delta", None)
+            if (
+                delta
+                and getattr(delta, "type", None) == "text"
+                and getattr(delta, "text", None)
+            ):
+                text_chunk = delta.text
+                response_parts.append(text_chunk)
+                on_text(text_chunk)
+
+        elif event.event_type == "interaction.completed":
+            interaction = getattr(event, "interaction", None)
+            if interaction:
+                interaction_status = getattr(interaction, "status", None)
+                interaction_id = getattr(interaction, "id", None)
+
+                if interaction_id and interaction_status != "requires_continuation":
+                    last_id = interaction_id
+
+    return "".join(response_parts)
+
+
+def stream_speak(text):
+    """
+    Stream speech audio for one sentence and play PCM chunks as they arrive.
+
+    Gemini 3.8 TTS streaming returns raw 24 kHz, mono, 16-bit PCM audio.
+    """
+    if not text or not text.strip():
+        return
+
+    response_stream = client.models.generate_content_stream(
+        model=TTS_MODEL,
+        contents=[{
+            "role": "user",
+            "parts": [{
+                "text": text.strip(),
+                "speech_metadata": {"style": VOICE_STYLE}
+            }]
         }],
-        response_format={"type": "audio"},
-        generation_config={
-            "speech_config": [{"voice": "Sulafat"}]
+        config={
+            "response_modalities": ["AUDIO"],
+            "speech_config": {
+                "voice_config": {"voice": VOICE_NAME}
+            }
         }
     )
 
-    if not response.output_audio or not response.output_audio.data:
-        raise RuntimeError("Gia did not receive audio output!")
+    # Keep one output stream open while this sentence's PCM chunks arrive.
+    with sd.RawOutputStream(
+        samplerate=24000,
+        channels=1,
+        dtype="int16"
+    ) as audio_output:
+        for chunk in response_stream:
+            if not chunk.candidates or not chunk.candidates[0].content:
+                continue
 
-    audio_bytes = base64.b64decode(response.output_audio.data)
-    sound, rate = sf.read(io.BytesIO(audio_bytes))
+            for part in chunk.candidates[0].content.parts or []:
+                if part.inline_data and part.inline_data.data:
+                    audio_output.write(part.inline_data.data)
 
-    sd.play(sound, rate)
-    sd.wait()
+
+def speak(text):
+    """Compatibility helper for terminal mode; plays streamed speech."""
+    stream_speak(text)
 
 
 if __name__ == "__main__":
