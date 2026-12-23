@@ -584,8 +584,6 @@ class GiaWindow(QMainWindow):
         resource_layout.addStretch()
         container_layout.addWidget(resources, 0)
 
-        self.left_hud = self.create_left_hud()
-        container_layout.addWidget(self.left_hud, 0)
         container_layout.addStretch()
         scroll.setWidget(container)
         return scroll
