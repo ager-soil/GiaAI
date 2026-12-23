@@ -412,6 +412,20 @@ class GiaAvatar(QOpenGLWidget):
     def _draw_shoulders_and_drape(self, GL):
         import math
         from OpenGL.GL import glBegin, glEnd, glColor4f, glVertex3f, GL_QUAD_STRIP, GL_LINE_STRIP
+        # Narrow luminous neck joins the featureless head to the bust.
+        for band in range(18):
+            y0 = -0.58 - 0.56 * band / 18
+            y1 = -0.58 - 0.56 * (band + 1) / 18
+            r0 = 0.245 + 0.105 * band / 18
+            r1 = 0.245 + 0.105 * (band + 1) / 18
+            glBegin(GL_QUAD_STRIP)
+            for j in range(49):
+                a = 2 * math.pi * j / 48
+                for y, radius in ((y0, r0), (y1, r1)):
+                    glColor4f(0.25, 0.88, 0.91, 0.105)
+                    glVertex3f(radius * math.cos(a), y, radius * 0.82 * math.sin(a))
+            glEnd()
+
         # Shoulder and upper torso volume, softly translucent.
         for band in range(22):
             v0 = band / 22
