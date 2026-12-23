@@ -393,7 +393,7 @@ function render(time) {
   drawMusicVisualizer(out,time);
 }
 
-let quality=1;                                  // drops by itself on slow devices
+let quality=.62;                               // show a lighter first frame, then restore full detail
 function build() {
   const d=Math.min(devicePixelRatio||1,2);
   view.width=Math.max(1,innerWidth*d); view.height=Math.max(1,innerHeight*d);
@@ -410,11 +410,23 @@ let timer; addEventListener('resize',()=>{ clearTimeout(timer); timer=setTimeout
 build();
 // Keep the avatar's state animations alive even when the OS requests reduced motion.
 // The assistant's breathing and activity states are essential interface feedback.
-let last=0, sum=0, n=0;
+let last=0, sum=0, n=0, restoredFullQuality=false;
 requestAnimationFrame(function loop(t){
   const dt=t-last; last=t;
-  if (dt<500) { sum+=dt; if (++n===45) { if (sum/n>30 && quality>.5) { quality*=.75; build(); } sum=n=0; } }
   render(t/1000);
+  if (!restoredFullQuality) {
+    restoredFullQuality=true;
+    requestAnimationFrame(() => {
+      quality=1;
+      build();
+    });
+  } else if (dt<500) {
+    sum+=dt;
+    if (++n===45) {
+      if (sum/n>30 && quality>.5) { quality*=.75; build(); }
+      sum=n=0;
+    }
+  }
   requestAnimationFrame(loop);
 });
 </script>
