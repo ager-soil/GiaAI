@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QToolButton,
     QScrollArea,
-    QPushButton,
     QVBoxLayout,
     QWidget,
 )
@@ -53,7 +52,6 @@ MATERIAL_ICONS = {
     "mic": '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/>',
     "send": '<path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/>',
     "close": '<path d="m18 6-12 12M6 6l12 12"/>',
-    "image": '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
 }
 
 
@@ -86,14 +84,12 @@ class GiaWorker(QThread):
     text_chunk_received = Signal(str)
     response_finished = Signal()
     error_occurred = Signal(str)
-    image_generated = Signal(bytes)
 
-    def __init__(self, mode, message="", image_path=None, image_mode=False):
+    def __init__(self, mode, message="", image_path=None):
         super().__init__()
         self.mode = mode
         self.message = message
         self.image_path = image_path
-        self.image_mode = image_mode
 
     def run(self):
         audio_queue = queue.Queue()
@@ -101,10 +97,7 @@ class GiaWorker(QThread):
 
         try:
             # Import inside the worker so the GUI can initialize safely.
-            from Gia import (
-                listen, think_stream, stream_speak,
-                is_image_generation_request, generate_image
-            )
+            from Gia import listen, think_stream, stream_speak
 
             if self.mode == "voice":
                 self.status_changed.emit("Listening")
@@ -119,16 +112,6 @@ class GiaWorker(QThread):
                 self.user_message_received.emit(user_text)
             else:
                 user_text = self.message.strip()
-
-            if (
-                self.mode == "image"
-                or self.image_mode
-                or is_image_generation_request(user_text)
-            ):
-                self.status_changed.emit("Creating image")
-                image_data = generate_image(user_text, self.image_path)
-                self.image_generated.emit(image_data)
-                return
 
             self.status_changed.emit("Thinking")
             self.typing_started.emit()
@@ -217,8 +200,6 @@ class GiaWindow(QMainWindow):
         self.active_gia_message = None
         self.typing_dots = 0
         self.selected_image_path = None
-        self.image_mode = False
-        self.last_generated_image = None
 
         self.typing_timer = QTimer(self)
         self.typing_timer.setInterval(350)
@@ -339,7 +320,7 @@ class GiaWindow(QMainWindow):
         layout.addWidget(heading)
         layout.addWidget(self.chat_scroll, 1)
 
-        # Restore the recent conversation from Gia's local SQLite memory.
+        # Restore recent conversation from Gia's local SQLite memory.
         try:
             from Gia import get_memory_messages
             saved_messages = get_memory_messages(limit=60)
@@ -568,24 +549,6 @@ class GiaWindow(QMainWindow):
         )
         self.attach_button.clicked.connect(self.choose_image)
 
-        self.image_button = QToolButton()
-        self.image_button.setIcon(material_icon("image", COLORS["forest"], 22))
-        self.image_button.setToolTip("Image generation mode — click, then describe the image")
-        self.image_button.setAccessibleName("Toggle image generation mode")
-        self.image_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.image_button.setFixedSize(42, 42)
-        self.image_button.setStyleSheet(
-            f"""
-            QToolButton {{
-                background: transparent;
-                border: none;
-                border-radius: 12px;
-            }}
-            QToolButton:hover {{ background: {COLORS['surface_soft']}; }}
-            """
-        )
-        self.image_button.clicked.connect(self.toggle_image_mode)
-
         self.message_input = QLineEdit()
         self.message_input.setPlaceholderText("Write a message to Gia...")
         self.message_input.setMinimumHeight(42)
@@ -640,18 +603,11 @@ class GiaWindow(QMainWindow):
         self.send_button.clicked.connect(self.send_message)
 
         composer.addWidget(self.attach_button)
-        composer.addWidget(self.image_button)
         composer.addWidget(self.message_input, 1)
         composer.addWidget(self.mic_button)
         composer.addWidget(self.send_button)
         outer.addLayout(composer)
         return panel
-
-    def toggle_image_mode(self):
-        if self.is_worker_running():
-            return
-        self.image_mode = not self.image_mode
-        self.update_image_mode_button()
 
     def choose_image(self):
         if self.is_worker_running():
@@ -702,7 +658,6 @@ class GiaWindow(QMainWindow):
             "Listening": (COLORS["teal"], "● LISTENING"),
             "Thinking": (COLORS["thinking"], "● THINKING"),
             "Speaking": (COLORS["speaking"], "● SPEAKING"),
-            "Creating image": (COLORS["teal"], "● CREATING IMAGE"),
         }
 
         color, label = status_styles[status]
@@ -724,7 +679,6 @@ class GiaWindow(QMainWindow):
         self.send_button.setEnabled(not busy)
         self.mic_button.setEnabled(not busy)
         self.attach_button.setEnabled(not busy)
-        self.image_button.setEnabled(not busy)
 
 
 
@@ -739,37 +693,19 @@ class GiaWindow(QMainWindow):
         if (not message and not image_path) or self.is_worker_running():
             return
 
-        image_mode = self.image_mode
         if image_path and not message:
-            message = (
-                "Create an image based on this attached picture."
-                if image_mode else "Please describe this image."
-            )
+            message = "Please describe this image."
 
         self.add_message("You", message, image_path=image_path)
         self.message_input.clear()
         self.remove_image()
-        self.image_mode = False
-        self.update_image_mode_button()
-        self.start_worker(
-            "image" if image_mode else "text",
-            message,
-            image_path=image_path
-        )
+        self.start_worker("text", message, image_path=image_path)
 
     def start_voice(self):
         if self.is_worker_running():
             return
-        image_mode = self.image_mode
-        image_path = self.selected_image_path
-        self.image_mode = False
-        self.update_image_mode_button()
-        self.remove_image()
-        self.start_worker(
-            "voice",
-            image_path=image_path,
-            image_mode=image_mode
-        )
+
+        self.start_worker("voice")
 
     # --------------------------------------------------
     # WORKER MANAGEMENT
@@ -778,133 +714,20 @@ class GiaWindow(QMainWindow):
     def is_worker_running(self):
         return self.worker is not None and self.worker.isRunning()
 
-    def start_worker(self, mode, message="", image_path=None, image_mode=False):
+    def start_worker(self, mode, message="", image_path=None):
         self.set_busy(True)
 
-        self.worker = GiaWorker(mode, message, image_path, image_mode)
+        self.worker = GiaWorker(mode, message, image_path)
         self.worker.status_changed.connect(self.set_status)
         self.worker.user_message_received.connect(
-            lambda text: self.add_message("You", text, image_path=image_path)
+            lambda text: self.add_message("You", text)
         )
         self.worker.typing_started.connect(self.show_typing_indicator)
         self.worker.text_chunk_received.connect(self.append_response_chunk)
         self.worker.response_finished.connect(self.finish_streamed_text)
         self.worker.error_occurred.connect(self.on_ai_error)
-        self.worker.image_generated.connect(self.add_generated_image)
         self.worker.finished.connect(self.on_worker_finished)
         self.worker.start()
-
-    def update_image_mode_button(self):
-        if self.image_mode:
-            self.message_input.setPlaceholderText("Describe the image Gia should create...")
-            self.image_button.setStyleSheet(
-                f"""
-                QToolButton {{
-                    background: {COLORS['surface_soft']};
-                    border: 1px solid {COLORS['teal']};
-                    border-radius: 12px;
-                }}
-                QToolButton:hover {{ background: {COLORS['border']}; }}
-                """
-            )
-            self.image_button.setToolTip("Image generation mode is on — click to turn it off")
-        else:
-            self.message_input.setPlaceholderText("Write a message to Gia...")
-            self.image_button.setStyleSheet(
-                f"""
-                QToolButton {{
-                    background: transparent;
-                    border: none;
-                    border-radius: 12px;
-                }}
-                QToolButton:hover {{ background: {COLORS['surface_soft']}; }}
-                """
-            )
-            self.image_button.setToolTip("Image generation mode — click, then describe the image")
-
-    def add_generated_image(self, image_data):
-        self.last_generated_image = image_data
-        row = QHBoxLayout()
-        row.setSpacing(8)
-
-        bubble = QFrame()
-        bubble.setMaximumWidth(650)
-        bubble.setStyleSheet(
-            f"""
-            QFrame {{
-                background-color: {COLORS['surface_soft']};
-                border: 1px solid {COLORS['border']};
-                border-radius: 15px;
-            }}
-            """
-        )
-        layout = QVBoxLayout(bubble)
-        layout.setContentsMargins(16, 12, 16, 14)
-        layout.setSpacing(9)
-
-        heading = QLabel("GIA · GENERATED IMAGE")
-        heading.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
-        heading.setStyleSheet(f"color: {COLORS['forest']}; border: none;")
-
-        preview = QLabel()
-        pixmap = QPixmap()
-        if not pixmap.loadFromData(image_data):
-            self.add_message("Gia", "The image arrived, but I couldn't display it.")
-            return
-        preview.setPixmap(
-            pixmap.scaled(
-                560, 420,
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation
-            )
-        )
-        preview.setStyleSheet("background: transparent; border: none;")
-
-        save_button = QPushButton("Save image")
-        save_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        save_button.setFixedWidth(120)
-        save_button.setStyleSheet(
-            f"""
-            QPushButton {{
-                background: {COLORS['teal']};
-                color: white;
-                border: none;
-                border-radius: 9px;
-                padding: 8px 12px;
-                font-weight: 600;
-            }}
-            QPushButton:hover {{ background: {COLORS['forest']}; }}
-            """
-        )
-        save_button.clicked.connect(
-            lambda checked=False, data=image_data: self.save_generated_image(data)
-        )
-
-        layout.addWidget(heading)
-        layout.addWidget(preview)
-        layout.addWidget(save_button, 0, Qt.AlignmentFlag.AlignLeft)
-        row.addWidget(bubble)
-        row.addStretch()
-        self.chat_layout.addLayout(row)
-        self.chat_scroll.verticalScrollBar().setValue(
-            self.chat_scroll.verticalScrollBar().maximum()
-        )
-
-    def save_generated_image(self, image_data):
-        path, _ = QFileDialog.getSaveFileName(
-            self, "Save Gia's generated image",
-            "gia_generated_image.png", "PNG image (*.png)"
-        )
-        if not path:
-            return
-        if not path.lower().endswith(".png"):
-            path += ".png"
-        try:
-            with open(path, "wb") as image_file:
-                image_file.write(image_data)
-            self.add_message("Gia", f"Image saved successfully to {path}")
-        except OSError as error:
-            self.on_ai_error(f"Couldn't save the image: {error}")
 
     def on_ai_error(self, error):
         self.add_message("Gia", f"Sorry sir, something went wrong: {error}")
