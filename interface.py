@@ -2113,6 +2113,7 @@ class GiaWindow(QMainWindow):
             if active:
                 self.music_started_at = time.monotonic()
                 self.last_music_analysis_at = 0.0
+                self.music_analysis_pending = False
                 if hasattr(self, "left_activity_label") and not self.is_worker_running():
                     self.left_activity_label.setText("Listening to your music")
             else:
