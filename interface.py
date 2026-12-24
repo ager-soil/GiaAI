@@ -545,9 +545,9 @@ class GiaWindow(QMainWindow):
         left_column.addWidget(self.left_hud, 2)
         left_container = QWidget()
         left_container.setLayout(left_column)
-        workspace.addWidget(left_container, 4)
+        workspace.addWidget(left_container, 5)
         self.chat_area = self.create_chat_area()
-        workspace.addWidget(self.chat_area, 6)
+        workspace.addWidget(self.chat_area, 5)
 
         right_column = QVBoxLayout()
         right_column.setContentsMargins(0, 0, 0, 0)
@@ -564,7 +564,7 @@ class GiaWindow(QMainWindow):
         self._last_network_counters = psutil.net_io_counters()
         self._last_network_sample = time.monotonic()
         self.system_monitor_timer = QTimer(self)
-        self.system_monitor_timer.setInterval(1000)
+        self.system_monitor_timer.setInterval(2000)
         self.system_monitor_timer.timeout.connect(self.update_system_monitor)
         self.update_system_monitor()
         self.system_monitor_timer.start()
@@ -796,7 +796,10 @@ class GiaWindow(QMainWindow):
     def update_system_monitor(self):
         try:
             cpu = psutil.cpu_percent(interval=None)
-            memory = psutil.virtual_memory()
+            total_memory = psutil.virtual_memory().total
+            gia_memory = psutil.Process(os.getpid()).memory_info().rss
+            gia_memory_mb = gia_memory / (1024 ** 2)
+            gia_memory_share = (gia_memory / total_memory * 100) if total_memory else 0
             disk = psutil.disk_usage(os.path.abspath(os.sep))
             counters = psutil.net_io_counters()
             sampled_at = time.monotonic()
@@ -812,11 +815,8 @@ class GiaWindow(QMainWindow):
 
             self.cpu_value_label.setText(f"{cpu:.0f}%")
             self.cpu_bar.setValue(int(cpu))
-            self.ram_value_label.setText(
-                f"{memory.percent:.0f}% · {memory.used / (1024 ** 3):.1f}/"
-                f"{memory.total / (1024 ** 3):.1f} GB"
-            )
-            self.ram_bar.setValue(int(memory.percent))
+            self.ram_value_label.setText(f"{gia_memory_mb:.0f} MB")
+            self.ram_bar.setValue(min(100, int(gia_memory_share)))
             self.disk_value_label.setText(
                 f"{disk.percent:.0f}% · {disk.used / (1024 ** 3):.0f}/"
                 f"{disk.total / (1024 ** 3):.0f} GB"
