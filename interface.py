@@ -1,13 +1,15 @@
+import json
+import os
 import queue
 import re
 import sys
 import threading
-import os
 import time
+import uuid
 
 from PySide6.QtCore import QByteArray, QPointF, QRectF, Qt, QThread, QTimer, Signal, QUrl
 from PySide6.QtGui import (
-    QColor, QFont, QIcon, QPainter, QPixmap, QPen, QBrush,
+    QColor, QDesktopServices, QFont, QIcon, QPainter, QPixmap, QPen, QBrush,
     QLinearGradient, QRadialGradient, QPainterPath
 )
 from PySide6.QtSvg import QSvgRenderer
@@ -24,11 +26,13 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QLineEdit,
     QMainWindow,
+    QPlainTextEdit,
     QMessageBox,
     QPushButton,
     QToolButton,
     QInputDialog,
     QScrollArea,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
     QGraphicsDropShadowEffect,
@@ -576,13 +580,13 @@ class GiaWindow(QMainWindow):
         ))
         actions = QHBoxLayout()
         actions.setContentsMargins(0, 2, 0, 0)
-        actions.setSpacing(5)
+        actions.setSpacing(2)
         entries = [
             ("Quick\\nReminders", "calendar", self.show_quick_reminder_dialog),
-            ("Quick\\nNotes", "events", lambda: self.show_workspace_notice("Quick Notes")),
+            ("Quick\\nNotes", "events", self.show_quick_notes_dialog),
             ("Reminders", "calendar", self.show_reminders_dialog),
             ("Memory", "folder", self.show_memory_dialog),
-            ("Files", "folder", lambda: self.show_workspace_notice("Files")),
+            ("Files", "folder", self.open_local_file),
         ]
         for label, icon_name, callback in entries:
             button = QToolButton()
@@ -590,8 +594,11 @@ class GiaWindow(QMainWindow):
             button.setIcon(material_icon(icon_name, "#83EBD8", 18))
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setMinimumHeight(62)
+            button.setFixedHeight(66)
             button.setMinimumWidth(0)
+            button.setSizePolicy(
+                QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+            )
             button.setStyleSheet("""
                 QToolButton { color:#D8F1EE; background:#122B35; border:1px solid #28505B;
                     border-radius:9px; padding:5px 2px; font-size:8pt; font-weight:600; }
@@ -748,6 +755,209 @@ class GiaWindow(QMainWindow):
             )
         except Exception as error:
             QMessageBox.warning(self, "Personality", f"Could not save settings:\n{error}")
+
+    def show_quick_notes_dialog(self):
+        """Create, view, edit and delete notes stored locally for this Windows user."""
+        notes_dir = os.path.join(
+            os.getenv("LOCALAPPDATA") or os.path.expanduser("~"),
+            "Gia"
+        )
+        notes_path = os.path.join(notes_dir, "notes.json")
+
+        def load_notes():
+            try:
+                with open(notes_path, "r", encoding="utf-8") as notes_file:
+                    data = json.load(notes_file)
+                return data if isinstance(data, list) else []
+            except FileNotFoundError:
+                return []
+            except (OSError, json.JSONDecodeError) as error:
+                QMessageBox.warning(
+                    self, "Quick Notes", f"Could not load saved notes:\n{error}"
+                )
+                return []
+
+        def save_notes(notes):
+            os.makedirs(notes_dir, exist_ok=True)
+            temporary_path = notes_path + ".tmp"
+            with open(temporary_path, "w", encoding="utf-8") as notes_file:
+                json.dump(notes, notes_file, ensure_ascii=False, indent=2)
+            os.replace(temporary_path, notes_path)
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Gia — Quick Notes")
+        dialog.setMinimumSize(620, 430)
+        dialog.setStyleSheet("""
+            QDialog { background: #08131B; color: #E4F2F1; }
+            QLabel { color: #D8F1EE; }
+            QListWidget, QLineEdit, QPlainTextEdit {
+                background: #0B1B24; color: #E4F2F1;
+                border: 1px solid #28505B; border-radius: 8px;
+                padding: 7px; selection-background-color: #16413F;
+            }
+            QPushButton {
+                color: #D8F1EE; background: #122B35;
+                border: 1px solid #28505B; border-radius: 8px;
+                padding: 8px 12px; font-weight: 600;
+            }
+            QPushButton:hover { background: #193A43; border-color: #4B9C98; }
+        """)
+
+        notes = load_notes()
+        selected_note_id = None
+        layout = QVBoxLayout(dialog)
+        heading = QLabel("YOUR LOCAL NOTES")
+        heading.setStyleSheet(
+            "color: #83EBD8; font-size: 10pt; font-weight: 700; letter-spacing: 1px;"
+        )
+        layout.addWidget(heading)
+
+        content = QHBoxLayout()
+        note_list = QListWidget()
+        note_list.setMinimumWidth(190)
+        editor = QVBoxLayout()
+        title_input = QLineEdit()
+        title_input.setPlaceholderText("Note title")
+        body_input = QPlainTextEdit()
+        body_input.setPlaceholderText("Write your note here…")
+        editor.addWidget(title_input)
+        editor.addWidget(body_input, 1)
+        content.addWidget(note_list, 1)
+        content.addLayout(editor, 2)
+        layout.addLayout(content, 1)
+
+        def refresh_notes(select_id=None):
+            note_list.clear()
+            for note in notes:
+                item = QListWidgetItem(note.get("title") or "Untitled note")
+                item.setData(Qt.ItemDataRole.UserRole, note.get("id"))
+                note_list.addItem(item)
+                if note.get("id") == select_id:
+                    note_list.setCurrentItem(item)
+            if not notes:
+                title_input.clear()
+                body_input.clear()
+
+        def load_selected_note():
+            nonlocal selected_note_id
+            item = note_list.currentItem()
+            selected_note_id = item.data(Qt.ItemDataRole.UserRole) if item else None
+            note = next(
+                (entry for entry in notes if entry.get("id") == selected_note_id),
+                None
+            )
+            title_input.setText(note.get("title", "") if note else "")
+            body_input.setPlainText(note.get("body", "") if note else "")
+
+        def create_note():
+            nonlocal selected_note_id
+            note = {"id": uuid.uuid4().hex, "title": "New note", "body": ""}
+            notes.insert(0, note)
+            try:
+                save_notes(notes)
+            except OSError as error:
+                notes.remove(note)
+                QMessageBox.warning(dialog, "Quick Notes", f"Could not save note:\n{error}")
+                return
+            refresh_notes(note["id"])
+            load_selected_note()
+            title_input.setFocus()
+            title_input.selectAll()
+
+        def save_current_note():
+            nonlocal selected_note_id
+            title = title_input.text().strip()
+            body = body_input.toPlainText().strip()
+            if not title and not body:
+                QMessageBox.information(
+                    dialog, "Empty note", "Enter a title or some note text before saving."
+                )
+                return
+            if not title:
+                title = "Untitled note"
+            note = next(
+                (entry for entry in notes if entry.get("id") == selected_note_id),
+                None
+            )
+            if note is None:
+                note = {"id": uuid.uuid4().hex}
+                notes.insert(0, note)
+                selected_note_id = note["id"]
+            previous = dict(note)
+            note.update({"title": title, "body": body})
+            try:
+                save_notes(notes)
+            except OSError as error:
+                note.clear()
+                note.update(previous)
+                QMessageBox.warning(dialog, "Quick Notes", f"Could not save note:\n{error}")
+                return
+            refresh_notes(selected_note_id)
+            QMessageBox.information(dialog, "Quick Notes", "Note saved on this computer.")
+
+        def delete_current_note():
+            nonlocal selected_note_id
+            if not selected_note_id:
+                QMessageBox.information(dialog, "Select a note", "Choose a note to delete.")
+                return
+            answer = QMessageBox.question(
+                dialog, "Delete note", "Delete this note permanently?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            removed = [
+                note for note in notes if note.get("id") == selected_note_id
+            ]
+            notes[:] = [
+                note for note in notes if note.get("id") != selected_note_id
+            ]
+            try:
+                save_notes(notes)
+            except OSError as error:
+                notes.extend(removed)
+                QMessageBox.warning(dialog, "Quick Notes", f"Could not delete note:\n{error}")
+                return
+            selected_note_id = None
+            refresh_notes()
+
+        note_list.currentItemChanged.connect(
+            lambda current, previous: load_selected_note()
+        )
+        buttons = QHBoxLayout()
+        new_button = QPushButton("＋ New")
+        save_button = QPushButton("Save note")
+        delete_button = QPushButton("Delete")
+        close_button = QPushButton("Close")
+        new_button.clicked.connect(create_note)
+        save_button.clicked.connect(save_current_note)
+        delete_button.clicked.connect(delete_current_note)
+        close_button.clicked.connect(dialog.accept)
+        for button in (new_button, save_button, delete_button):
+            buttons.addWidget(button)
+        buttons.addStretch(1)
+        buttons.addWidget(close_button)
+        layout.addLayout(buttons)
+
+        refresh_notes(notes[0].get("id") if notes else None)
+        if notes:
+            load_selected_note()
+        dialog.exec()
+
+    def open_local_file(self):
+        """Open a user-selected local file with its Windows default application."""
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose a file to open", os.path.expanduser("~"),
+            "All files (*.*)"
+        )
+        if not path:
+            return
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(path)):
+            QMessageBox.warning(
+                self, "Could not open file",
+                f"Windows could not open this file:\n{path}"
+            )
 
     def show_workspace_notice(self, section):
         QMessageBox.information(
