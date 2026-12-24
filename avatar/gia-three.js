@@ -9,9 +9,9 @@ catch(e){if(fallback)fallback.hidden=false;console.error("Gia WebGL unavailable"
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.0));
 renderer.setSize(root.clientWidth||600,root.clientHeight||600,false);
 renderer.setClearColor(0x00030a,0);renderer.outputEncoding=THREE.sRGBEncoding;root.appendChild(renderer.domElement);
-const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(34,1,.1,40);camera.position.set(0,.05,12.2);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(34,1,.1,40);camera.position.set(0,.08,12.6);camera.lookAt(0,.08,0);
 const cyan=0x36dfff,ice=0xb9f7ff,teal=0x20f0c0,blue=0x1689e8,green=0x45ff9a;
-const character=new THREE.Group();scene.add(character);
+const character=new THREE.Group();character.scale.setScalar(0.88);character.position.y=0.08;scene.add(character);
 const bodyGroup=new THREE.Group(),headGroup=new THREE.Group(),hairGroup=new THREE.Group();
 character.add(bodyGroup,headGroup);headGroup.add(hairGroup);headGroup.position.set(0,1.12,.12);hairGroup.position.set(0,0,-.12);
 function rng(seed){let x=seed>>>0;return()=>((x=(x*1664525+1013904223)>>>0)/4294967296);}
@@ -165,7 +165,7 @@ window.setGiaEmotion=v=>{if(["neutral","happy","curious","confused","empathetic"
 window.setGiaMusic=(active,level,beat)=>{state.music=!!active;state.musicLevel=Math.max(0,Math.min(1,Number(level)||0));state.beat=!!beat;};
 window.setGiaSpeechLevel=v=>{state.speechLevel=Math.max(0,Math.min(1,Number(v)||0));};
 root.addEventListener("pointermove",e=>{const r=root.getBoundingClientRect();state.pointerX=((e.clientX-r.left)/Math.max(1,r.width)-.5)*2;state.pointerY=((e.clientY-r.top)/Math.max(1,r.height)-.5)*2;},{passive:true});
-let width=1,height=1;function resize(){width=Math.max(1,root.clientWidth);height=Math.max(1,root.clientHeight);camera.aspect=width/height;camera.position.z=width/height<.82?14.4:12.2;camera.updateProjectionMatrix();renderer.setSize(width,height,false);}
+let width=1,height=1;function resize(){width=Math.max(1,root.clientWidth);height=Math.max(1,root.clientHeight);camera.aspect=width/height;camera.position.z=width/height<.82?14.2:12.6;camera.lookAt(0,.08,0);camera.updateProjectionMatrix();renderer.setSize(width,height,false);}
 if(typeof ResizeObserver!=="undefined")new ResizeObserver(resize).observe(root);else window.addEventListener("resize",resize);resize();
 const clock=new THREE.Clock();let lastFrame=0,hidden=document.hidden;document.addEventListener("visibilitychange",()=>hidden=document.hidden);
 renderer.domElement.addEventListener("webglcontextlost",e=>{e.preventDefault();if(fallback){fallback.hidden=false;fallback.textContent="3D rendering paused — WebGL context was lost.";}},false);
