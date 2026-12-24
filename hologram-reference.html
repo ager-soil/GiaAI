@@ -33,8 +33,10 @@ let motionEnabled = true;
 window.setGiaMotionEnabled = enabled => { motionEnabled = !!enabled; if (!motionEnabled) render(2); };
 const giaSignals = {mode:'idle',emotion:'neutral',music:false,musicLevel:0,beat:false,speechLevel:0};
 function refreshGiaMotion(){
-  const base = giaSignals.mode==='thinking'?.58:giaSignals.mode==='speaking'?1.28:giaSignals.mode==='listening'?.92:.82;
-  CONFIG.wind = base + giaSignals.musicLevel*.48 + (giaSignals.beat?.18:0);
+  const base = giaSignals.mode==='thinking'?.72:giaSignals.mode==='speaking'?1.18:giaSignals.mode==='listening'?1.02:.96;
+  // Hair responds subtly to every state, with extra lift for music and beats.
+  CONFIG.wind = base + giaSignals.musicLevel*.62 + (giaSignals.beat?.24:0) +
+    (giaSignals.mode==='speaking'?giaSignals.speechLevel*.16:0);
   CONFIG.glow = 1 + giaSignals.musicLevel*.18 + giaSignals.speechLevel*.22 +
     (giaSignals.mode==='listening'?.08:giaSignals.mode==='thinking'?.04:0);
 }
@@ -107,11 +109,15 @@ function lock(a, b, n, o = {}) {
 function strands(g, list, time, hotOnly) {
   for (const s of list) {
     if (hotOnly && !s.hot) continue;
-    const x = [], y = [], amp = s.sway * CONFIG.wind;
+    // Even strands with no authored sway get a little life; longer loose
+    // strands move more at the tips while their roots stay anchored.
+    const hairDrift = 2.35 + s.sway;
+    const x = [], y = [], amp = hairDrift * CONFIG.wind;
     for (let i = 0; i <= N; i++) {
       const u = i/N*s.len, q = s.base[i], m = amp*u*u;
-      x.push(q[0] + m*(Math.sin(time*.8+s.ph-u*4)+.4*Math.sin(time*1.7+s.ph*2-u*7)) + pointer.x*amp*.5*u);
-      y.push(q[1] + m*.6*Math.cos(time*.65+s.ph-u*3.5) + pointer.y*amp*.3*u);
+      const wave = Math.sin(time*.72+s.ph-u*3.6) + .32*Math.sin(time*1.18+s.ph*1.7-u*6.2);
+      x.push(q[0] + m*wave + pointer.x*amp*.28*u);
+      y.push(q[1] + m*.42*Math.cos(time*.58+s.ph-u*3.1) + pointer.y*amp*.18*u);
     }
     // two passes of different length make the tips fade out
     for (const [end, k] of [[N,.42],[N*.78|0,.58]]) {
