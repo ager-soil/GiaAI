@@ -1,4 +1,4 @@
-# Gia AI
+# GiaAI - Gemini Integrated Assistant
 
 **Gia** is a personal desktop and voice assistant built with Python, PySide6 and Google's Gemini API. Gia supports streamed text and speech, image understanding, and local persistent conversation memory.
 
@@ -12,7 +12,7 @@
 - **Text-to-speech:** Uses Gemini TTS with Sulafat as Gia's single voice. Her delivery is gentle, soft-spoken, polite, and naturally warm, with a simple Indian AI secretary style. Windows SAPI is used only if Gemini TTS is unavailable.
 - **3D character architecture:** The procedural Three.js renderer and avatar assets remain in the repository, but the hologram is temporarily hidden while the character composition is redesigned. The renderer can be reconnected later without rebuilding its underlying 3D architecture.
 - **Speech-aware animation:** Gia's TTS PCM amplitude drives subtle mouth movement while her voice is playing.
-- **Music Vibe Mode:** Automatically detects Windows system playback through WASAPI loopback (not the microphone) and occasionally makes a short spoken remark when Gia is otherwise idle. The existing 3D renderer's music-reactive animation is retained in the project but is not visible while the hologram is disabled. Audio is analysed locally; the music is not uploaded.
+- **Music Vibe Mode:** Detects Windows system playback through WASAPI loopback (not the microphone). When music is active, Gia captures a short audio sample and sends it to Gemini for a cautious description of audible mood, rhythm, instruments, or broad style. The uploaded sample is deleted after analysis where possible. Gia may make a short spoken remark when otherwise idle. Music-reactive animation remains in the 3D renderer but is not visible while the hologram is disabled.
 - **Assistant persona:** A practical, polite Indian AI secretary with a gentle manner, subtle warmth, and appropriate conversational boundaries.
 
 ## Technology
@@ -152,12 +152,15 @@ GiaAI/
 - Do not upload API keys, credentials, or other secrets to GitHub.
 - Text prompts and responses are sent to Google's Gemini API for processing. Gia also keeps its own local conversation-text database; local storage does not mean requests are processed offline.
 - Voice recordings are temporarily uploaded to the Gemini Files API for transcription. Gia attempts to delete the uploaded audio file after transcription.
+- Short Windows system-audio samples used by Music Vibe Mode are also uploaded to Gemini for analysis and deleted after analysis where possible. Music Vibe Mode captures system playback through WASAPI loopback, not microphone input.
 - Attached images are sent to Gemini for analysis and are not copied into Gia's local memory database.
 - If a key is accidentally exposed, revoke or rotate it through the provider's console.
 
 ## Current scope and future development
 
 Gia is an evolving desktop assistant. Conversation text is stored locally under `%LOCALAPPDATA%\\Gia\\gia_memory.sqlite3` on Windows (or `~/.local/share/Gia/gia_memory.sqlite3` on other platforms). The local database is excluded from Git by `.gitignore`. Gia still uses Gemini online to generate answers; local storage does not make the AI model itself offline. Attached image files are not copied into the memory database.
+
+If you understand this code, please upload a detailed summary file of the project here so that I can understand it too.
 
 ## License
 
