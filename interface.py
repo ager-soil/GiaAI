@@ -212,7 +212,7 @@ class GiaWorker(QThread):
 
         try:
             # Import inside the worker so the GUI can initialize safely.
-            from Gia import listen, think_stream, stream_speak, select_speech_style
+            from Gia import listen, think_stream, stream_speak
 
             if self.mode == "voice":
                 self.status_changed.emit("Listening")
@@ -250,17 +250,13 @@ class GiaWorker(QThread):
                     item = audio_queue.get()
                     if item is None:
                         break
-                    batch, speech_style = item
+                    batch = item
 
                     try:
                         self.status_changed.emit("Speaking")
-                        # Keep the selected delivery style with its sentence
-                        # batch so Gia can sound professional, reassuring,
-                        # affectionate, or upbeat as the conversation requires.
                         stream_speak(
                             batch,
                             audio_level_callback=self.speech_level.emit,
-                            style=speech_style,
                         )
                     except Exception as error:
                         audio_errors.append(str(error))
@@ -284,8 +280,7 @@ class GiaWorker(QThread):
 
                 batch_text = " ".join(pending_sentences).strip()
                 if force or pending_sentences:
-                    speech_style = select_speech_style(user_text, batch_text)
-                    audio_queue.put((batch_text, speech_style))
+                    audio_queue.put(batch_text)
                     pending_sentences = []
 
             def receive_text_chunk(chunk):
