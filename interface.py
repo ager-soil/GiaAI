@@ -229,7 +229,6 @@ class GiaWorker(QThread):
                 user_text = self.message.strip()
                 if not user_text:
                     raise RuntimeError("I couldn't detect any speech. Please try again.")
-                self.user_message_received.emit(user_text)
             else:
                 user_text = self.message.strip()
 
@@ -2308,8 +2307,8 @@ class GiaWindow(QMainWindow):
         self.send_button.setEnabled(False)
         self.attach_button.setEnabled(False)
         self.mic_button.setIcon(material_icon("close", "#FFFFFF", 20))
-        self.mic_button.setToolTip("Stop recording")
-        self.mic_button.setAccessibleName("Stop recording")
+        self.mic_button.setToolTip("End voice chat turn")
+        self.mic_button.setAccessibleName("End voice chat turn")
         self.update_intelligence_controls()
         self.mic_button.setStyleSheet("""
             QToolButton { background-color: #D94B4B; border: none; border-radius: 12px; }
@@ -2335,8 +2334,8 @@ class GiaWindow(QMainWindow):
         self.recording_worker.stop_recording()
         self.mic_button.setEnabled(False)
         self.mic_button.setIcon(material_icon("mic", COLORS["muted"], 20))
-        self.mic_button.setToolTip("Transcribing recording…")
-        self.mic_button.setAccessibleName("Transcribing recording")
+        self.mic_button.setToolTip("Transcribing locally…")
+        self.mic_button.setAccessibleName("Transcribing voice chat locally")
         self.message_input.setPlaceholderText("Transcribing audio…")
         self.set_status("Transcribing")
 
@@ -2472,8 +2471,8 @@ class GiaWindow(QMainWindow):
             return
 
         if self.is_worker_running():
-            # Network calls cannot be safely force-killed. Keep the window
-            # responsive and close automatically when the worker has cleaned up.
+            # Local model inference and speech playback cannot be safely force-killed.
+            # Keep the window responsive until the worker has cleaned up.
             self._close_when_worker_finishes = True
             self.setWindowTitle("Gia — Finishing current task…")
             self.set_busy(True)
