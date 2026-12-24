@@ -212,7 +212,7 @@ class GiaWorker(QThread):
 
         try:
             # Import inside the worker so the GUI can initialize safely.
-            from Gia import listen, think_stream, stream_speak
+            from Gia import listen, think_stream, stream_speak, select_speech_style
 
             if self.mode == "voice":
                 self.status_changed.emit("Listening")
@@ -247,16 +247,21 @@ class GiaWorker(QThread):
 
             def play_queued_batches():
                 while True:
-                    batch = audio_queue.get()
-                    if batch is None:
+                    item = audio_queue.get()
+                    if item is None:
                         break
+                    batch, speech_style = item
 
                     try:
                         self.status_changed.emit("Speaking")
-                        # Use Gia's standalone playback path for each batch.
-                        # This lets sounddevice open/close the device cleanly
-                        # and avoids a persistent stream blocking audio output.
-                        stream_speak(batch, audio_level_callback=self.speech_level.emit)
+                        # Keep the selected delivery style with its sentence
+                        # batch so Gia can sound professional, reassuring,
+                        # affectionate, or upbeat as the conversation requires.
+                        stream_speak(
+                            batch,
+                            audio_level_callback=self.speech_level.emit,
+                            style=speech_style,
+                        )
                     except Exception as error:
                         audio_errors.append(str(error))
                     finally:
@@ -279,7 +284,8 @@ class GiaWorker(QThread):
 
                 batch_text = " ".join(pending_sentences).strip()
                 if force or pending_sentences:
-                    audio_queue.put(batch_text)
+                    speech_style = select_speech_style(user_text, batch_text)
+                    audio_queue.put((batch_text, speech_style))
                     pending_sentences = []
 
             def receive_text_chunk(chunk):
