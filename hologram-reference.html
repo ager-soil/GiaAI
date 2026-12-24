@@ -84,7 +84,7 @@ const FACE = [[715,214],[660,222],[618,300],[570,372],[533,425],[541,482],[588,5
 const elongateSpine = points => points.map(([x,y]) => [x, y > 560 ? 560 + (y - 560) * 1.085 : y]);
 const BODY_L = elongateSpine([[534,440],[546,520],[545,580],[531,625],[497,660],[430,690],[352,706],[308,738],[288,790],[272,850],[258,943]]);
 const BODY_L2 = elongateSpine([[258,943],[315,985],[380,1030],[412,1080],[442,1135],[470,1194]]);
-const BODY_R = elongateSpine([[806,1194],[832,1155],[885,1104],[938,1062],[964,1010],[966,955],[941,908],[942,850],[932,795],[906,752],[850,727],[765,716],[704,690],[676,645],[674,575]]);
+const BODY_R = elongateSpine([[806,1194],[832,1155],[885,1104],[938,1062],[964,1010],[966,955],[941,908],[942,850],[932,795],[906,752],[850,727],[765,716],[704,690],[676,645],[674,590],[690,568],[706,552]]);
 const smooth = p => { const r=[],n=(p.length-1)*10; for(let i=0;i<=n;i++) r.push(cr(p,i/n)); return r; };
 const BODY = [...smooth(BODY_L), ...smooth(BODY_L2), ...smooth(BODY_R)];
 function poly(g, p, close) { p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])); if(close) g.closePath(); }
@@ -277,14 +277,12 @@ function paintBody() {
   for (let i=-6;i<=6;i++){ const k=i/6, x=682+Math.sin(k*1.5)*118; g.globalAlpha=.17; g.beginPath(); g.moveTo(700+k*70,205); g.quadraticCurveTo(x+k*26,370,672+k*62,570); g.stroke(); }
   for (let i=0;i<12;i++){ const y=235+i*28; g.globalAlpha=.15; g.beginPath(); g.moveTo(520,y+(i-4)*2); g.quadraticCurveTo(665,y+(i-3)*5,790,y-8); g.stroke(); }
   g.fillStyle='#c8fbff'; for(let i=0;i<34;i++){ g.globalAlpha=rnd()*.6; g.fillRect(550+rnd()*215,240+rnd()*290,1.7,1.7); }
-  // The jawline fades into the neck instead of forming a bright, separate head outline.
+  // Keep the face contour continuous; the lower jaw uses a softer, quieter glow.
   g.globalAlpha=1;
-  rim(g,()=>trace(g,FACE.slice(0,7)),SOFT,'35,170,235',.34);
-  rim(g,()=>trace(g,[...FACE.slice(9),FACE[0]]),SOFT,'35,170,235',.34);
+  rim(g,()=>trace(g,FACE,true),[[90,.018],[54,.026],[28,.035],[12,.05]],'35,170,235',.55);
   g.restore();
   g.globalCompositeOperation='lighter';
-  rim(g,()=>trace(g,FACE.slice(4,7)),[[8,.08],[3,.22],[1.4,.5]],'95,220,255');
-  rim(g,()=>trace(g,[...FACE.slice(9,14),FACE[0]]),[[8,.08],[3,.22],[1.4,.5]],'95,220,255');
+  rim(g,()=>trace(g,FACE,true),[[12,.035],[5,.065],[2,.10]],'95,220,255',.7);
   rim(g,()=>trace(g,[[492,405],[474,410],[480,436],[500,453],[516,448]]),[[6,.15],[2,.7]],CYAN);
   rim(g,()=>trace(g,[[500,418],[490,424],[498,440],[510,438]]),[[1.4,.6]],CYAN);
 }
