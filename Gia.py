@@ -3,6 +3,7 @@ import io
 import os
 import sqlite3
 import json
+import re
 import tempfile
 from pathlib import Path
 from datetime import datetime, timezone
@@ -69,6 +70,9 @@ CONVERSATION STYLE
 - Sound like a natural, expressive Indian AI assistant, not a formal helpdesk.
 - Use conversational language. Avoid robotic disclaimers, canned greetings,
   excessive pet names, and repetitive phrases.
+- Write naturally for speech: use contractions, varied sentence lengths,
+  natural punctuation, and occasional conversational pauses. Do not sound
+  like a formal article being read aloud.
 - Match the user's energy: playful when they are playful, gentle when they
   need comfort, and professional when the situation calls for it.
 - Prefer concise, useful answers, but give detail when the user needs it.
@@ -108,8 +112,78 @@ CHARACTER BOUNDARIES
 TEXT_MODEL = "gemini-3.5-flash-lite"
 TRANSCRIPTION_MODEL = "gemini-3.5-transcribe"
 TTS_MODEL = "gemini-3.8-flash-tts"
-VOICE_NAME = "Sulafat"
-VOICE_STYLE = "warm, expressive, affectionate, playful Indian assistant"
+FALLBACK_VOICE_NAME = "Sulafat"
+CUSTOM_VOICE_NAME = os.getenv("GIA_CUSTOM_VOICE_ID", "").strip()
+VOICE_NAME = CUSTOM_VOICE_NAME or FALLBACK_VOICE_NAME
+VOICE_STYLE = (
+    "warm, natural, conversational Indian English; relaxed pacing, "
+    "gentle emphasis, varied intonation, and an intimate but composed tone"
+)
+GIA_VOICE_DESIGN_DESCRIPTION = (
+    "A distinctly feminine personal AI assistant voice in her late twenties "
+    "to early thirties, with a warm, clear mid-range tone, a subtle natural "
+    "Indian English accent, soft rounded timbre, expressive conversational "
+    "cadence, and confident yet gentle presence. She sounds intelligent, "
+    "approachable, reassuring, and lightly playful, with natural diction "
+    "rather than a theatrical or announcer-like delivery."
+)
+
+
+def select_speech_style(user_text="", response_text=""):
+    """Choose a restrained, context-aware delivery style for Gia's TTS."""
+    context = f"{user_text} {response_text}".lower()
+
+    affectionate_terms = (
+        "love", "missed you", "miss you", "sweetheart", "darling",
+        "girlfriend", "boyfriend", "romantic", "flirt", "cuddle",
+        "date night", "i adore", "i love you"
+    )
+    reassuring_terms = (
+        "stressed", "anxious", "worried", "overwhelmed", "exhausted",
+        "sad", "upset", "rough day", "not okay", "i'm scared"
+    )
+    upbeat_terms = (
+        "congratulations", "we did it", "that's amazing", "excited",
+        "fantastic", "wonderful", "great news", "proud of"
+    )
+    professional_terms = (
+        "code", "debug", "deploy", "commit", "repository", "project",
+        "schedule", "priorities", "meeting", "report", "analyze",
+        "architecture", "task", "deadline", "work plan"
+    )
+
+    if any(term in context for term in affectionate_terms):
+        return (
+            "warm, affectionate and lightly playful; natural intimate "
+            "conversation, gentle emphasis, relaxed pace"
+        )
+    if any(term in context for term in reassuring_terms):
+        return (
+            "gentle, calm and reassuring; unhurried pace, soft emphasis, "
+            "warm conversational delivery"
+        )
+    if any(term in context for term in upbeat_terms):
+        return (
+            "bright, genuinely pleased and energetic; expressive but "
+            "natural conversational pacing"
+        )
+    if any(term in context for term in professional_terms):
+        return (
+            "clear, composed and confident; natural professional "
+            "conversation, measured pace, precise emphasis"
+        )
+    return (
+        "warm, friendly and natural; relaxed conversational pace, "
+        "subtle expressive intonation, clear and unforced delivery"
+    )
+
+
+def get_tts_voice_candidates():
+    """Try the configured Gia voice first, then Sulafat as the Gemini fallback."""
+    primary = CUSTOM_VOICE_NAME or FALLBACK_VOICE_NAME
+    if primary == FALLBACK_VOICE_NAME:
+        return [FALLBACK_VOICE_NAME]
+    return [primary, FALLBACK_VOICE_NAME]
 
 # Local-first conversation memory, stored outside the project folder.
 MEMORY_ROOT = Path(
@@ -466,11 +540,14 @@ def _speak_locally(text, audio_level_callback=None):
         ) from error
 
 
-def stream_speak(text, audio_output=None, audio_level_callback=None):
+def stream_speak(
+    text, audio_output=None, audio_level_callback=None, style=None
+):
     """
-    Prefer Gemini's expressive voice, then fall back to Windows SAPI if TTS
-    fails before audio playback begins. A daily quota error disables further
-    Gemini TTS attempts for the rest of this app session.
+    Stream expressive Gemini speech using Gia's configured voice.
+
+    If a custom Gia voice is configured but unavailable, retry with Sulafat
+    before falling back to the installed female Windows SAPI voice.
     """
     global _GEMINI_TTS_QUOTA_EXHAUSTED
 
@@ -484,71 +561,81 @@ def stream_speak(text, audio_output=None, audio_level_callback=None):
     import sounddevice as sd
     import numpy as np
 
-    audio_started = False
+    speech_style = style or select_speech_style("", text)
+    voice_candidates = get_tts_voice_candidates()
+    last_error = None
 
-    try:
-        response_stream = get_client().models.generate_content_stream(
-            model=TTS_MODEL,
-            contents=[{
-                "role": "user",
-                "parts": [{
-                    "text": text.strip(),
-                    "speech_metadata": {"style": VOICE_STYLE}
-                }]
-            }],
-            config={
-                "response_modalities": ["AUDIO"],
-                "speech_config": {
-                    "voice_config": {"voice": VOICE_NAME}
+    for voice_name in voice_candidates:
+        audio_started = False
+        try:
+            response_stream = get_client().models.generate_content_stream(
+                model=TTS_MODEL,
+                contents=[{
+                    "role": "user",
+                    "parts": [{
+                        "text": text.strip(),
+                        "speech_metadata": {"style": speech_style}
+                    }]
+                }],
+                config={
+                    "response_modalities": ["AUDIO"],
+                    "speech_config": {
+                        "voice_config": {"voice": voice_name}
+                    }
                 }
-            }
-        )
+            )
 
-        def write_response(output_stream):
-            nonlocal audio_started
-            for chunk in response_stream:
-                if not chunk.candidates or not chunk.candidates[0].content:
-                    continue
+            def write_response(output_stream):
+                nonlocal audio_started
+                for chunk in response_stream:
+                    if not chunk.candidates or not chunk.candidates[0].content:
+                        continue
 
-                for part in chunk.candidates[0].content.parts or []:
-                    if part.inline_data and part.inline_data.data:
-                        audio_data = part.inline_data.data
-                        output_stream.write(audio_data)
-                        audio_started = True
-                        if audio_level_callback is not None:
-                            try:
-                                samples = np.frombuffer(audio_data, dtype=np.int16)
-                                if samples.size:
-                                    rms = float(np.sqrt(np.mean(
-                                        np.square(samples.astype(np.float32))
-                                    )))
-                                    audio_level_callback(min(1.0, rms / 9000.0))
-                            except Exception:
-                                pass
-            if audio_level_callback is not None:
-                try:
-                    audio_level_callback(0.0)
-                except Exception:
-                    pass
+                    for part in chunk.candidates[0].content.parts or []:
+                        if part.inline_data and part.inline_data.data:
+                            audio_data = part.inline_data.data
+                            output_stream.write(audio_data)
+                            audio_started = True
+                            if audio_level_callback is not None:
+                                try:
+                                    samples = np.frombuffer(audio_data, dtype=np.int16)
+                                    if samples.size:
+                                        rms = float(np.sqrt(np.mean(
+                                            np.square(samples.astype(np.float32))
+                                        )))
+                                        audio_level_callback(min(1.0, rms / 9000.0))
+                                except Exception:
+                                    pass
+                if audio_level_callback is not None:
+                    try:
+                        audio_level_callback(0.0)
+                    except Exception:
+                        pass
 
-        if audio_output is not None:
-            write_response(audio_output)
-        else:
-            with sd.RawOutputStream(
-                samplerate=24000,
-                channels=1,
-                dtype="int16"
-            ) as output_stream:
-                write_response(output_stream)
+            if audio_output is not None:
+                write_response(audio_output)
+            else:
+                with sd.RawOutputStream(
+                    samplerate=24000,
+                    channels=1,
+                    dtype="int16"
+                ) as output_stream:
+                    write_response(output_stream)
+            return
 
-    except Exception as error:
-        if _is_tts_quota_error(error):
+        except Exception as error:
+            last_error = error
+            # Never restart a sentence after any audio from it was played.
+            if audio_started:
+                raise
+            # A quota error affects the TTS service, not just this voice.
+            if _is_tts_quota_error(error):
+                break
+            # Otherwise, continue to Sulafat if a custom voice was selected.
+
+    if last_error is not None:
+        if _is_tts_quota_error(last_error):
             _GEMINI_TTS_QUOTA_EXHAUSTED = True
-
-        # Do not replay the whole sentence if Gemini already emitted part of it.
-        if audio_started:
-            raise
-
         _speak_locally(text, audio_level_callback)
 
 
