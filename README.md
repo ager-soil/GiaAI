@@ -9,11 +9,11 @@
 - **AI responses:** Uses Gemini to generate streamed replies, with interaction continuity during a running session.
 - **Image understanding:** Attach an image and ask Gia to analyse it.
 - **Local memory:** Saves conversation text in a SQLite database on the device and restores recent conversation history when Gia is reopened. No separate database server is required.
-- **Expressive text-to-speech:** Uses one Gemini TTS voice, Sulafat, with a consistent feminine Indian-English identity and context-aware delivery for professional, reassuring, affectionate, upbeat, and everyday conversation. Gia's delivery is designed to feel smooth, fluid, emotionally nuanced, and engaging while retaining her own identity. Windows SAPI is used only if Gemini TTS is unavailable.
+- **Text-to-speech:** Uses Gemini TTS with Sulafat as Gia's single voice. Her delivery is gentle, soft-spoken, polite, and naturally warm, with a simple Indian AI secretary style. Windows SAPI is used only if Gemini TTS is unavailable.
 - **3D character architecture:** The procedural Three.js renderer and avatar assets remain in the repository, but the hologram is temporarily hidden while the character composition is redesigned. The renderer can be reconnected later without rebuilding its underlying 3D architecture.
 - **Speech-aware animation:** Gia's TTS PCM amplitude drives subtle mouth movement while her voice is playing.
 - **Music Vibe Mode:** Automatically detects Windows system playback through WASAPI loopback (not the microphone) and occasionally makes a short spoken remark when Gia is otherwise idle. The existing 3D renderer's music-reactive animation is retained in the project but is not visible while the hologram is disabled. Audio is analysed locally; the music is not uploaded.
-- **Adaptive assistant persona:** Keeps a warm, natural Indian assistant identity, shifting between composed secretary delivery and affectionate companion conversation when context calls for it.
+- **Assistant persona:** A practical, polite Indian AI secretary with a gentle manner, subtle warmth, and appropriate conversational boundaries.
 
 ## Technology
 
@@ -83,17 +83,19 @@ Replace the placeholder with your own API key. Keep this file private: **never c
 
 ### Gia's voice
 
-Gia uses Gemini TTS with the Sulafat voice as her single standard voice. Her
-spoken delivery is shaped through Gemini speech-style instructions: warm and
-smooth, naturally feminine, subtly Indian-English, conversational, and
-emotionally expressive. Professional, affectionate, reassuring, upbeat, and
-everyday conversations adjust the delivery while preserving one consistent
-voice identity.
+Gia uses Gemini TTS with Sulafat as her single standard voice. Her delivery is
+intentionally simple: gentle, soft-spoken, polite, and naturally warm, with
+a clear Indian-English speaking style. Keep the voice calm and composed,
+with only subtle affection when appropriate.
 
-Only the standard `GEMINI_API_KEY` is required for Gemini features. Developers
-do not need a Google Cloud project, Vertex AI setup, Application Default
-Credentials, or a custom voice ID to run Gia. If Gemini TTS is unavailable,
-Gia can use an installed female Windows SAPI voice as a local fallback.
+The standard GEMINI_API_KEY is the only credential required for Gemini
+features. Developers do not need a Google Cloud project, Vertex AI setup,
+Application Default Credentials, or a custom voice ID. If Gemini TTS is
+unavailable, Gia can use an installed female Windows SAPI voice as a local
+fallback.
+
+Gia is designed as an AI secretary, not an adult or explicit roleplay
+companion. Her conversational style stays respectful and appropriate.
 
 ## Run Gia
 
