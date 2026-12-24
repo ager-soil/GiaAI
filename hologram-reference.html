@@ -36,8 +36,7 @@ function refreshGiaMotion(){
   const base = .22;
   // Hair responds subtly to every state, with extra lift for music and beats.
   CONFIG.wind = base;
-  CONFIG.glow = 1 + giaSignals.musicLevel*.18 + giaSignals.speechLevel*.22 +
-    (giaSignals.mode==='listening'?.08:giaSignals.mode==='thinking'?.04:0);
+  CONFIG.glow = 1; // Voice and listening reactions stay on the floor rings.
 }
 window.setGiaState = mode => { if(['idle','listening','thinking','speaking'].includes(mode)){giaSignals.mode=mode;refreshGiaMotion();} };
 window.setGiaEmotion = emotion => { if(['neutral','happy','curious','confused','empathetic','excited'].includes(emotion))giaSignals.emotion=emotion; };
@@ -397,11 +396,6 @@ function render(time) {
   g.globalCompositeOperation='source-over';
   drawBottomHaze(g,time);
   rings(g,time,true);
-  // soft moving scan line
-  const sy=(time*95)%1500-100; g.save(); g.globalCompositeOperation='source-atop';
-  const s=g.createLinearGradient(0,sy-45,0,sy+45); s.addColorStop(0,'rgba(120,255,240,0)'); s.addColorStop(.5,'rgba(120,255,240,.13)'); s.addColorStop(1,'rgba(120,255,240,0)');
-  g.fillStyle=s; g.fillRect(0,sy-45,W,90); g.restore();
-
   // Reveal the hologram gradually with a soft moving fade edge.
   if(projectionProgress<1){
     const revealY=1190-projectionProgress*1260;
