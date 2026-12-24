@@ -10,3 +10,4 @@ PySide6-WebEngine
 psutil>=5.9.0
 dateparser>=1.2.1
 winotify>=1.1.0
+pyttsx3>=2.90
