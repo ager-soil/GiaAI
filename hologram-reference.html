@@ -78,13 +78,11 @@ function blob(g, x, y, rx, ry, color, a = 1) {  // soft oval of light
 const BLUE='22,130,220', CYAN='50,215,255', TEAL='20,230,205', GREEN='40,255,125', ICE='205,246,255';
 
 /* ---------- shapes ---------- */
-// Front-facing facial silhouette, centered over the neck and shoulders.
-const FACE = [[715,214],[660,222],[618,300],[570,372],[533,425],[541,482],[588,526],[632,560],[672,572],[706,552],[737,500],[758,446],[771,385],[776,310],[762,248]];
-// Slightly lengthen the lower neck/torso silhouette while keeping the head unchanged.
-const elongateSpine = points => points.map(([x,y]) => [x, y > 560 ? 560 + (y - 560) * 1.085 : y]);
-const BODY_L = elongateSpine([[534,440],[546,520],[545,580],[531,625],[497,660],[430,690],[352,706],[308,738],[288,790],[272,850],[258,943]]);
-const BODY_L2 = elongateSpine([[258,943],[315,985],[380,1030],[412,1080],[442,1135],[470,1194]]);
-const BODY_R = elongateSpine([[806,1194],[832,1155],[885,1104],[938,1062],[964,1010],[966,955],[941,908],[942,850],[932,795],[906,752],[850,727],[765,716],[704,690],[676,645],[674,590],[690,568],[706,552]]);
+// Reference-matched face and continuous neck/bust silhouette.
+const FACE = [[715,214],[660,222],[618,300],[570,372],[533,425],[541,482],[588,526],[632,549],[672,559],[706,543],[737,500],[758,446],[771,385],[776,310],[762,248]];
+const BODY_L = [[534,440],[546,520],[545,580],[531,625],[497,660],[430,690],[352,706],[308,738],[288,790],[272,850],[258,943]];
+const BODY_L2 = [[258,943],[315,985],[380,1030],[412,1080],[442,1135],[470,1194]];
+const BODY_R = [[806,1194],[832,1155],[885,1104],[938,1062],[964,1010],[966,955],[941,908],[942,850],[932,795],[906,752],[850,727],[765,716],[704,690],[676,645],[671,558]];
 const smooth = p => { const r=[],n=(p.length-1)*10; for(let i=0;i<=n;i++) r.push(cr(p,i/n)); return r; };
 const BODY = [...smooth(BODY_L), ...smooth(BODY_L2), ...smooth(BODY_R)];
 function poly(g, p, close) { p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])); if(close) g.closePath(); }
@@ -277,18 +275,19 @@ function paintBody() {
   for (let i=-6;i<=6;i++){ const k=i/6, x=682+Math.sin(k*1.5)*118; g.globalAlpha=.17; g.beginPath(); g.moveTo(700+k*70,205); g.quadraticCurveTo(x+k*26,370,672+k*62,570); g.stroke(); }
   for (let i=0;i<12;i++){ const y=235+i*28; g.globalAlpha=.15; g.beginPath(); g.moveTo(520,y+(i-4)*2); g.quadraticCurveTo(665,y+(i-3)*5,790,y-8); g.stroke(); }
   g.fillStyle='#c8fbff'; for(let i=0;i<34;i++){ g.globalAlpha=rnd()*.6; g.fillRect(550+rnd()*215,240+rnd()*290,1.7,1.7); }
-  // Restore the visible face outline while keeping the neck connection intact.
   g.globalAlpha=1;
   rim(g,()=>trace(g,FACE,true),SOFT,'35,170,235',.42);
   g.restore();
   g.globalCompositeOperation='lighter';
-  rim(g,()=>trace(g,FACE,true),[[12,.035],[5,.065],[2,.10]],'95,220,255',.7);
+  // Keep the luminous contour focused on the jaw and cheek, as in the reference still.
+  rim(g,()=>trace(g,FACE.slice(4,14)),[[10,.12],[5.5,.3],[3,.8],[1.4,.9]],'95,220,255');
+  rim(g,()=>trace(g,FACE.slice(5,11)),[[2.2,.75]],ICE);
   rim(g,()=>trace(g,[[492,405],[474,410],[480,436],[500,453],[516,448]]),[[6,.15],[2,.7]],CYAN);
   rim(g,()=>trace(g,[[500,418],[490,424],[498,440],[510,438]]),[[1.4,.6]],CYAN);
 }
 
 /* ---------- state-reactive concentric emitter rings ---------- */
-const CX=612, CY=1224;
+const CX=612, CY=1196;
 function rings(g,time,front){
   const mode=giaSignals.mode;
   const listening=mode==='listening',thinking=mode==='thinking',speaking=mode==='speaking';
@@ -298,7 +297,7 @@ function rings(g,time,front){
   const pulse=.5+.5*Math.sin(time*(speaking?2.25:listening?1.55:thinking?1.05:.72));
   const speech=Math.max(.12,giaSignals.speechLevel);
   const phase=(time*(speaking?1.05:listening?.62:thinking?.42:.20))%1;
-  const ringset=[[230,15,.42,BLUE],[330,27,.30,CYAN],[430,40,.20,TEAL]];
+  const ringset=[[472,46,.95,BLUE],[432,38,.30,CYAN],[376,34,.95,CYAN],[308,27,.45,CYAN],[240,20,1,ICE],[196,15,.50,CYAN]];
   ringset.forEach(([rx,ry,a,color],i)=>{
     const expand=idle?pulse*(2+i*1.5):
       listening?pulse*(8+i*5):
@@ -342,12 +341,12 @@ function drawBottomHaze(g,time){
   // Soft contact shadow anchors the bust to the emitter without darkening the transparent stage.
   g.save();
   g.globalCompositeOperation='source-over';
-  const shadow=g.createRadialGradient(612,1220,18,612,1220,390);
+  const shadow=g.createRadialGradient(612,1198,18,612,1198,390);
   shadow.addColorStop(0,'rgba(0,5,14,.48)');
   shadow.addColorStop(.42,'rgba(0,7,18,.24)');
   shadow.addColorStop(1,'rgba(0,7,18,0)');
   g.fillStyle=shadow;
-  g.beginPath();g.ellipse(612,1220,390,34,0,0,Math.PI*2);g.fill();
+  g.beginPath();g.ellipse(612,1198,390,34,0,0,Math.PI*2);g.fill();
   g.restore();
   g.save();g.globalCompositeOperation='lighter';
   const idlePulse=.94+.06*Math.sin(time*.72);
