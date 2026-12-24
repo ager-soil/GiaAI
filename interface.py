@@ -885,7 +885,7 @@ class GiaWindow(QMainWindow):
         self.avatar_view.page().setBackgroundColor(QColor(0, 0, 0, 0))
         self.avatar_view.loadFinished.connect(self.on_avatar_loaded)
         core_space_layout.addWidget(self.avatar_view)
-        avatar_html = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hologram-avatar.html")
+        avatar_html = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hologram-reference.html")
         self.avatar_view.setUrl(QUrl.fromLocalFile(avatar_html))
         core_body.addWidget(core_space, 5)
         controls = CharacterControlRail()
