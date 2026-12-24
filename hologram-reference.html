@@ -341,19 +341,30 @@ function rings(g, time, front) {
 function drawProjectionBeam(g, time, progress) {
   const energy=.5+.5*Math.sin(time*2.1);
   g.save(); g.globalCompositeOperation='lighter';
-  const beam=g.createLinearGradient(0,350,0,1198);
-  beam.addColorStop(0,'rgba(35,190,255,0)');
-  beam.addColorStop(.48,'rgba(35,190,255,.018)');
-  beam.addColorStop(.86,`rgba(45,225,245,${.045+.025*energy})`);
-  beam.addColorStop(1,'rgba(85,255,235,.12)');
+  const beam=g.createLinearGradient(0,300,0,1198);
+  beam.addColorStop(0,`rgba(35,190,255,${.026+.012*energy})`);
+  beam.addColorStop(.48,`rgba(35,190,255,${.035+.012*energy})`);
+  beam.addColorStop(.86,`rgba(45,225,245,${.065+.025*energy})`);
+  beam.addColorStop(1,'rgba(85,255,235,.14)');
   g.fillStyle=beam; g.beginPath();
-  g.moveTo(505,1194); g.lineTo(578,365); g.quadraticCurveTo(620,330,662,365);
-  g.lineTo(755,1194); g.closePath(); g.fill();
+  // The projection originates as a narrow column at the emitter,
+  // then fans outward to illuminate the full hologram silhouette.
+  g.moveTo(592,1194);
+  g.lineTo(82,322);
+  g.quadraticCurveTo(612,270,1142,322);
+  g.lineTo(632,1194);
+  g.closePath(); g.fill();
   for(let i=0;i<7;i++){
-    const phase=(time*(.22+i*.018)+i*.157)%1, y=1180-phase*790, x=610+(i-3)*25;
+    const phase=(time*(.22+i*.018)+i*.157)%1;
+    const y=1180-phase*790;
+    const spread=(i-3)*Math.pow(phase,1.15)*145;
+    const x=612+spread;
     g.globalAlpha=Math.sin(phase*Math.PI)*(.12+.08*energy)*(.45+.55*progress);
     g.strokeStyle=i%2?'#55eaff':'#8affef'; g.lineWidth=i===3?1.5:.8;
-    g.beginPath(); g.moveTo(x+(i-3)*8,y+38); g.quadraticCurveTo(x-(i-3)*5,y+12,x,y); g.stroke();
+    g.beginPath();
+    g.moveTo(612+(i-3)*2,y+38);
+    g.quadraticCurveTo(612+spread*.42,y+12,x,y);
+    g.stroke();
   }
   g.restore();
 }
