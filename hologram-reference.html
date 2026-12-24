@@ -20,7 +20,7 @@
 /* Hologram avatar. No libraries, no image files: every line is drawn here. */
 const CONFIG = {
   wind: 1,          // hair movement: 0 = still, 2 = strong
-  glow: 1,          // bloom strength
+  glow: 1.28,       // brighter hologram bloom
   hair: 1,          // strand count multiplier (lower it on slow devices)
   particles: 70,
   followPointer: true
@@ -318,9 +318,26 @@ function fadeLowerEdge(g){
 function drawBottomHaze(g,time){
   // Brighter static grounding light; state animation belongs to the rings, not the shadow.
   g.save();g.globalCompositeOperation='lighter';
-  blob(g,612,1178,330,88,CYAN,.16);
-  blob(g,612,1202,245,52,TEAL,.18);
-  blob(g,612,1224,445,38,BLUE,.085);
+  blob(g,612,1178,350,96,CYAN,.25);
+  blob(g,612,1202,270,58,TEAL,.27);
+  blob(g,612,1224,455,42,BLUE,.13);
+  g.restore();
+}
+
+/* ---------- central character-to-emitter conduit ---------- */
+function drawCoreConduit(g,time){
+  // A single luminous spine links Gia's central control core to the grounding shadow.
+  // It is deliberately narrow so it reads as one connected energy cord, not a second figure.
+  const pulse=.5+.5*Math.sin(time*1.35);
+  g.save();
+  g.globalCompositeOperation='lighter';
+  g.lineCap='round';
+  const path=()=>{g.beginPath();g.moveTo(620,790);g.bezierCurveTo(618,900,614,1040,612,1210);};
+  g.strokeStyle='rgba(20,170,255,.18)';g.lineWidth=28;path();g.stroke();
+  g.strokeStyle=`rgba(50,215,255,${.16+pulse*.08})`;g.lineWidth=12;path();g.stroke();
+  g.strokeStyle=`rgba(205,246,255,${.28+pulse*.16})`;g.lineWidth=3.2;path();g.stroke();
+  // The lower end visibly joins the illuminated emitter shadow.
+  blob(g,612,1208,35,25,CYAN,.22+pulse*.12);
   g.restore();
 }
 
@@ -389,6 +406,7 @@ function render(time) {
   g.globalCompositeOperation='lighter';
   drawBreathingTorso(g,bodyLight,idleBreath);
   g.globalCompositeOperation='source-over';
+  drawCoreConduit(g,time);
   chestBreath(g,idleBreath);
   put(g,faceFill);
   put(g,L.scalp);
@@ -418,7 +436,7 @@ function render(time) {
   // Keep the stage fully transparent; only Gia and her state rings are rendered.
   // Keep the avatar silhouette stable; idle breathing is localized to the bust.
   put(out,g);
-  for (const [b,a] of [[L.b1,.17],[L.b2,.17],[L.b3,.2]]) { out.globalAlpha=a*CONFIG.glow; put(out,b); }
+  for (const [b,a] of [[L.b1,.22],[L.b2,.22],[L.b3,.24]]) { out.globalAlpha=a*CONFIG.glow; put(out,b); }
   out.globalAlpha=1;
 
 }
