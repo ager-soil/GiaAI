@@ -1,9 +1,10 @@
 import io
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
 
 import Gia
@@ -68,8 +69,13 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         )
         output = io.BytesIO()
 
-        with patch.object(Gia, "get_client", return_value=fake_client):
-            Gia.stream_speak("Hello, I am Gia.", audio_output=output)
+        fake_modules = {
+            "sounddevice": ModuleType("sounddevice"),
+            "numpy": ModuleType("numpy"),
+        }
+        with patch.dict(sys.modules, fake_modules):
+            with patch.object(Gia, "get_client", return_value=fake_client):
+                Gia.stream_speak("Hello, I am Gia.", audio_output=output)
 
         self.assertEqual(
             captured["config"]["speech_config"]["voice_config"]["voice"],
