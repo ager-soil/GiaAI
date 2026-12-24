@@ -105,6 +105,9 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         self.assertIn("affectionate", affectionate)
         self.assertIn("professional", professional)
         self.assertIn("reassuring", reassuring)
+        self.assertIn("indian-english", affectionate)
+        self.assertIn("smooth", professional)
+        self.assertEqual(Gia.VOICE_NAME, "Sulafat")
 
     def test_tts_uses_only_sulafat_without_google_cloud_configuration(self):
         audio_part = SimpleNamespace(
