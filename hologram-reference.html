@@ -324,45 +324,49 @@ function drawBottomHaze(g,time){
   g.restore();
 }
 
-/* ---------- hologram projection beam ---------- */
+/* ---------- emitter-to-avatar hologram projection light ---------- */
 function drawProjectionBeam(g,time,progress){
-  // Light rises from the emitter and forms Gia; this is separate from the UI control spine.
-  const pulse=.5+.5*Math.sin(time*2.1);
+  // A tapered column rises from the emitter and stops at Gia's lower-bust edge.
+  // The avatar is composited above it, so the light never draws across her torso.
+  const pulse=.5+.5*Math.sin(time*2.15);
   const reveal=Math.max(.18,Math.min(1,progress));
+  const baseY=1212, tipY=1018;
+  const sway=Math.sin(time*1.35)*2.2;
   g.save();
   g.globalCompositeOperation='lighter';
-  g.globalAlpha=.62+.22*pulse;
-  const beam=g.createLinearGradient(0,760,0,1225);
-  beam.addColorStop(0,'rgba(50,215,255,0)');
-  beam.addColorStop(.18,'rgba(50,215,255,.045)');
-  beam.addColorStop(.72,'rgba(35,205,255,.13)');
-  beam.addColorStop(1,'rgba(90,245,255,.28)');
-  g.fillStyle=beam;
+
+  const cone=g.createLinearGradient(0,tipY,0,baseY);
+  cone.addColorStop(0,'rgba(50,215,255,0)');
+  cone.addColorStop(.18,'rgba(50,215,255,.055)');
+  cone.addColorStop(.72,'rgba(35,205,255,.16)');
+  cone.addColorStop(1,'rgba(110,250,255,.34)');
+  g.globalAlpha=(.72+.2*pulse)*reveal;
+  g.fillStyle=cone;
   g.beginPath();
-  g.moveTo(604,1218);
-  g.bezierCurveTo(600,1080,608,900,616,772);
-  g.lineTo(628,772);
-  g.bezierCurveTo(620,930,625,1090,620,1218);
+  g.moveTo(609+sway*.25,baseY);
+  g.lineTo(615+sway*.25,tipY);
+  g.lineTo(621+sway,tipY);
+  g.lineTo(616-sway*.25,baseY);
   g.closePath();
   g.fill();
 
-  g.lineCap='round';
-  g.strokeStyle=`rgba(75,220,255,${(.12+pulse*.08)*reveal})`;
-  g.lineWidth=19;
-  g.beginPath();g.moveTo(612,1215);g.bezierCurveTo(608,1050,616,900,622,785);g.stroke();
-  g.strokeStyle=`rgba(190,250,255,${(.22+pulse*.14)*reveal})`;
-  g.lineWidth=2.2;
-  g.beginPath();g.moveTo(612,1212);g.bezierCurveTo(608,1050,616,900,622,785);g.stroke();
+  // Soft outer aura and a fine central light column.
+  g.strokeStyle=`rgba(45,195,255,${.10+pulse*.07})`;
+  g.lineWidth=25;
+  g.beginPath();g.moveTo(612,baseY);g.lineTo(618+sway,tipY+3);g.stroke();
+  g.strokeStyle=`rgba(195,250,255,${.25+pulse*.18})`;
+  g.lineWidth=2.1;
+  g.beginPath();g.moveTo(612,baseY-3);g.lineTo(618+sway,tipY+5);g.stroke();
 
-  // A few upward-moving sparks make the beam read as active projection energy.
+  // Energy motes travel only inside the exposed beam, never through Gia.
   for(let i=0;i<5;i++){
-    const travel=(time*.22+i*.205)%1;
-    const y=1205-travel*405;
-    const x=612+Math.sin(time*1.8+i*1.7)*4;
-    const alpha=(.12+.24*Math.sin(travel*Math.PI))*reveal;
-    blob(g,x,y,3.5,8,CYAN,alpha);
+    const travel=(time*.24+i*.205)%1;
+    const y=baseY-8-travel*(baseY-tipY-12);
+    const x=612+(sway*travel)+Math.sin(time*1.8+i*1.7)*2.4;
+    const alpha=(.10+.22*Math.sin(travel*Math.PI))*reveal;
+    blob(g,x,y,2.8,6.5,CYAN,alpha);
   }
-  blob(g,612,1208,48,22,CYAN,.18+pulse*.12);
+  blob(g,612,1208,48,22,CYAN,.20+pulse*.13);
   g.restore();
 }
 
@@ -434,6 +438,24 @@ function render(time) {
   g.globalCompositeOperation='source-over';
   chestBreath(g,idleBreath);
   put(g,faceFill);
+  // Blend the jaw into the neck with a soft continuous holographic transition.
+  g.save();
+  g.globalCompositeOperation='lighter';
+  const neckJoin=g.createLinearGradient(0,540,0,650);
+  neckJoin.addColorStop(0,'rgba(55,205,245,.10)');
+  neckJoin.addColorStop(.55,'rgba(35,185,225,.075)');
+  neckJoin.addColorStop(1,'rgba(25,155,205,0)');
+  g.fillStyle=neckJoin;
+  g.beginPath();
+  g.moveTo(588,520);
+  g.quadraticCurveTo(620,552,650,568);
+  g.quadraticCurveTo(674,575,688,548);
+  g.quadraticCurveTo(676,610,655,650);
+  g.quadraticCurveTo(610,654,574,625);
+  g.quadraticCurveTo(590,575,588,520);
+  g.closePath();
+  g.fill();
+  g.restore();
   put(g,L.scalp);
   g.globalCompositeOperation='lighter'; put(g,L.crown); g.globalCompositeOperation='source-over';
   hairLayer(g,L.hair,frontHair,time);
