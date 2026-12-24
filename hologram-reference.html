@@ -337,7 +337,51 @@ function rings(g, time, front) {
 
 /* Ambient background particles intentionally removed: transparent hologram stage. */
 
-/* ---------- chest-led breathing ---------- */
+/* ---------- base-origin projection system ---------- */
+function drawProjectionBeam(g, time, progress) {
+  const energy=.5+.5*Math.sin(time*2.1);
+  g.save(); g.globalCompositeOperation='lighter';
+  const beam=g.createLinearGradient(0,350,0,1198);
+  beam.addColorStop(0,'rgba(35,190,255,0)');
+  beam.addColorStop(.48,'rgba(35,190,255,.018)');
+  beam.addColorStop(.86,`rgba(45,225,245,${.045+.025*energy})`);
+  beam.addColorStop(1,'rgba(85,255,235,.12)');
+  g.fillStyle=beam; g.beginPath();
+  g.moveTo(505,1194); g.lineTo(578,365); g.quadraticCurveTo(620,330,662,365);
+  g.lineTo(755,1194); g.closePath(); g.fill();
+  for(let i=0;i<7;i++){
+    const phase=(time*(.22+i*.018)+i*.157)%1, y=1180-phase*790, x=610+(i-3)*25;
+    g.globalAlpha=Math.sin(phase*Math.PI)*(.12+.08*energy)*(.45+.55*progress);
+    g.strokeStyle=i%2?'#55eaff':'#8affef'; g.lineWidth=i===3?1.5:.8;
+    g.beginPath(); g.moveTo(x+(i-3)*8,y+38); g.quadraticCurveTo(x-(i-3)*5,y+12,x,y); g.stroke();
+  }
+  g.restore();
+}
+
+function drawProjectionBase(g,time,progress) {
+  const pulse=.82+.18*Math.sin(time*2.4);
+  g.save(); g.globalCompositeOperation='lighter';
+  const halo=g.createRadialGradient(612,1190,8,612,1190,260);
+  halo.addColorStop(0,`rgba(75,255,235,${.20*pulse})`);
+  halo.addColorStop(.34,`rgba(35,205,255,${.12*pulse})`);
+  halo.addColorStop(1,'rgba(20,150,255,0)');
+  g.fillStyle=halo; g.beginPath(); g.ellipse(612,1190,260,46,0,0,Math.PI*2); g.fill();
+  g.strokeStyle=`rgba(105,250,255,${.28+.12*pulse})`; g.lineWidth=1.5;
+  g.beginPath(); g.ellipse(612,1190,190+8*pulse,19+2*pulse,0,0,Math.PI*2); g.stroke();
+  g.strokeStyle='rgba(180,255,250,.48)'; g.lineWidth=1;
+  g.beginPath(); g.ellipse(612,1190,118+5*pulse,10+pulse,0,0,Math.PI*2); g.stroke();
+  if(progress<1){
+    const y=1190-progress*1110, a=(1-progress)*.7;
+    const sweep=g.createLinearGradient(0,y-36,0,y+36);
+    sweep.addColorStop(0,'rgba(80,240,255,0)');
+    sweep.addColorStop(.5,`rgba(145,255,250,${a})`);
+    sweep.addColorStop(1,'rgba(80,240,255,0)');
+    g.fillStyle=sweep; g.fillRect(260,y-36,700,72);
+  }
+  g.restore();
+}
+
+/* ---------- chest-led breathing ----------
 function drawBreathingTorso(g, source, phase) {
   // Deform only the bust and upper torso; keep the head, hair and lower silhouette still.
   g.save();
@@ -383,7 +427,11 @@ if (CONFIG.followPointer) root.addEventListener('pointermove',e=>{ const r=root.
 function hairLayer(target,g,list,time){ wipe(g); g.strokeStyle='#fff'; g.globalCompositeOperation='source-over'; strands(g,list,time); tint(g); sheen(g,list,time);
   target.globalCompositeOperation='lighter'; put(target,g); target.globalCompositeOperation='source-over'; }
 
+let projectionStartTime = null;
 function render(time) {
+  if (projectionStartTime === null) projectionStartTime = performance.now()/1000;
+  const projectionElapsed = Math.max(0,performance.now()/1000-projectionStartTime);
+  const projectionProgress = Math.min(1,projectionElapsed/2.8);
   if (!motionEnabled) time = 2;
   pointer.x+=(pointer.tx-pointer.x)*.05; pointer.y+=(pointer.ty-pointer.y)*.05;
   const idleBreath=giaSignals.mode==='idle'?.5+.5*Math.sin(time*1.25):0;
@@ -392,6 +440,7 @@ function render(time) {
   const talkPulse=giaSignals.mode==='speaking'?.012*(.5+.5*Math.sin(time*7.5))*(.25+giaSignals.speechLevel):0;
   const g=L.main, pulse=.94+.04*Math.sin(time*1.1)+giaSignals.musicLevel*.10+giaSignals.speechLevel*.12+thinkPulse+listenPulse+talkPulse;
   wipe(g);
+  drawProjectionBeam(g,time,projectionProgress);
   rings(g,time,false);
   hairLayer(g,L.hair,[...backHair,...bun],time);
   drawBreathingTorso(g,bodyFill,idleBreath);
@@ -403,19 +452,29 @@ function render(time) {
   put(g,L.scalp);
   g.globalCompositeOperation='lighter'; put(g,L.crown); g.globalCompositeOperation='source-over';
   hairLayer(g,L.hair,frontHair,time);
-  g.globalCompositeOperation='lighter'; blob(g,CX,1192,235,34,CYAN,.75*pulse); blob(g,CX,1192,170,13,ICE,.6);
+  // The emitter shadow is drawn in the final screen pass.
   g.globalCompositeOperation='source-over';
   rings(g,time,true);
   // soft moving scan line
   const sy=(time*95)%1500-100; g.save(); g.globalCompositeOperation='source-atop';
   const s=g.createLinearGradient(0,sy-45,0,sy+45); s.addColorStop(0,'rgba(120,255,240,0)'); s.addColorStop(.5,'rgba(120,255,240,.13)'); s.addColorStop(1,'rgba(120,255,240,0)');
   g.fillStyle=s; g.fillRect(0,sy-45,W,90); g.restore();
+
+  // Reveal the hologram upward from its emitter shadow on startup.
+  if(projectionProgress<1){
+    const revealY=1190-projectionProgress*1260;
+    const mask=g.createLinearGradient(0,revealY-28,0,revealY+28);
+    mask.addColorStop(0,'rgba(0,0,0,0)');
+    mask.addColorStop(1,'rgba(0,0,0,1)');
+    g.save(); g.globalCompositeOperation='destination-in';
+    g.fillStyle=mask; g.fillRect(0,0,W,H); g.restore();
+  }
+
   // bloom: shrink, then stretch back
   for (const [small,from] of [[L.b1,g],[L.b2,L.b1],[L.b3,L.b2]]) { wipe(small); put(small,from); }
 
   const w=view.width,h=view.height,k=Math.min(w/W,h/H),ox=(w-W*k)/2;
-  const verticalSlack=Math.max(0,h-H*k);
-  const oy=(h-H*k)/2-32*k-Math.min(38*k,verticalSlack*.5);
+  const oy=(h-H*k)/2;
   out.setTransform(1,0,0,1,0,0); out.globalCompositeOperation='source-over'; out.globalAlpha=1; out.clearRect(0,0,w,h);
   out.setTransform(k,0,0,k,ox,oy); out.globalCompositeOperation='lighter'; out.imageSmoothingQuality='high';
   // Keep the stage fully transparent; only Gia and her state rings are rendered.
@@ -426,6 +485,7 @@ function render(time) {
   put(out,g);
   for (const [b,a] of [[L.b1,.17],[L.b2,.17],[L.b3,.2]]) { out.globalAlpha=a*CONFIG.glow; put(out,b); }
   out.globalAlpha=1;
+  drawProjectionBase(out,time,projectionProgress);
 }
 
 let quality=1;                                  // drops by itself on slow devices
