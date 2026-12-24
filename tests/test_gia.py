@@ -83,6 +83,61 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         )
         self.assertEqual(Gia.VOICE_NAME, "Sulafat")
 
+    def test_speech_style_adapts_to_romantic_work_and_supportive_context(self):
+        affectionate = Gia.select_speech_style(
+            "I missed you and want a romantic conversation.",
+            "It is lovely to talk with you again.",
+        )
+        professional = Gia.select_speech_style(
+            "Help me debug this code and prepare the deployment.",
+            "Let's inspect the error carefully.",
+        )
+        reassuring = Gia.select_speech_style(
+            "I've been overwhelmed and stressed today.",
+            "We can take this one step at a time.",
+        )
+
+        self.assertIn("affectionate", affectionate)
+        self.assertIn("professional", professional)
+        self.assertIn("reassuring", reassuring)
+
+    def test_custom_voice_failure_retries_with_sulafat(self):
+        audio_part = SimpleNamespace(
+            inline_data=SimpleNamespace(data=b"\\x00\\x00")
+        )
+        response_chunk = SimpleNamespace(
+            candidates=[SimpleNamespace(
+                content=SimpleNamespace(parts=[audio_part])
+            )]
+        )
+        requested_voices = []
+
+        def fake_stream(**kwargs):
+            voice = kwargs["config"]["speech_config"]["voice_config"]["voice"]
+            requested_voices.append(voice)
+            if voice == "voice_custom_test":
+                raise RuntimeError("custom voice is unavailable")
+            return iter([response_chunk])
+
+        fake_client = SimpleNamespace(
+            models=SimpleNamespace(generate_content_stream=fake_stream)
+        )
+        fake_modules = {
+            "sounddevice": ModuleType("sounddevice"),
+            "numpy": ModuleType("numpy"),
+        }
+
+        with patch.dict(sys.modules, fake_modules):
+            with patch.object(Gia, "CUSTOM_VOICE_NAME", "voice_custom_test"):
+                with patch.object(Gia, "get_client", return_value=fake_client):
+                    Gia.stream_speak(
+                        "Hello, I am Gia.",
+                        audio_output=io.BytesIO(),
+                        style="warm and natural",
+                    )
+
+        self.assertEqual(requested_voices, ["voice_custom_test", "Sulafat"])
+
     def test_local_memory_round_trip(self):
         Gia.save_memory_message("user", "Hello Gia")
         Gia.save_memory_message("assistant", "Hello sir")
