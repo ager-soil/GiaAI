@@ -40,6 +40,8 @@ from PySide6.QtWidgets import (
     QGraphicsDropShadowEffect,
 )
 
+from startup import greeting_for_local_time
+
 
 # --------------------------------------------------
 # GIA COLOR THEME — CALM AGRITECH
@@ -222,6 +224,11 @@ class GiaWorker(QThread):
                     )
 
                 user_text = user_text.strip()
+                self.user_message_received.emit(user_text)
+            elif self.mode == "voice_chat":
+                user_text = self.message.strip()
+                if not user_text:
+                    raise RuntimeError("I couldn't detect any speech. Please try again.")
                 self.user_message_received.emit(user_text)
             else:
                 user_text = self.message.strip()
@@ -564,6 +571,8 @@ class GiaWindow(QMainWindow):
         self.worker = None
         self.recording_worker = None
         self.is_recording = False
+        self._pending_voice_transcript = None
+        self.startup_greeting_worker = None
         self.active_gia_message = None
         self.typing_dots = 0
         self.selected_image_path = None
@@ -591,6 +600,20 @@ class GiaWindow(QMainWindow):
         self.vibe_comment_timer.setInterval(1000)
         self.vibe_comment_timer.timeout.connect(self.maybe_speak_vibe_comment)
         self.vibe_comment_timer.start()
+        QTimer.singleShot(1200, self.deliver_startup_greeting)
+
+    def deliver_startup_greeting(self):
+        """Greet once whenever Gia launches, using the PC's local clock."""
+        greeting = greeting_for_local_time()
+        self.add_message("Gia", greeting)
+        self.startup_greeting_worker = VibeCommentWorker(greeting, self)
+        self.startup_greeting_worker.failed.connect(
+            lambda error: self.set_status("Voice unavailable")
+        )
+        self.startup_greeting_worker.finished.connect(
+            lambda: setattr(self, "startup_greeting_worker", None)
+        )
+        self.startup_greeting_worker.start()
 
     # --------------------------------------------------
     # INTERFACE STRUCTURE
@@ -1833,8 +1856,8 @@ class GiaWindow(QMainWindow):
 
         self.mic_button = QToolButton()
         self.mic_button.setIcon(material_icon("mic", COLORS["forest"], 22))
-        self.mic_button.setToolTip("Start voice recording")
-        self.mic_button.setAccessibleName("Start voice recording")
+        self.mic_button.setToolTip("Start voice chat — press to speak")
+        self.mic_button.setAccessibleName("Start voice chat")
         self.mic_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.mic_button.setFixedSize(42, 42)
         self.mic_button.setStyleSheet(
@@ -2294,7 +2317,7 @@ class GiaWindow(QMainWindow):
         """)
         self.set_status("Listening")
         self.update_intelligence_controls()
-        self.message_input.setPlaceholderText("Listening… click stop when finished")
+        self.message_input.setPlaceholderText("Voice chat listening… click the voice button to send")
 
         self.recording_worker = RecordingWorker()
         self.recording_worker.recording_started.connect(
@@ -2318,9 +2341,9 @@ class GiaWindow(QMainWindow):
         self.set_status("Transcribing")
 
     def on_transcription_ready(self, transcript):
-        self.message_input.setText(transcript)
-        self.message_input.setFocus()
-        self.message_input.setCursorPosition(len(transcript))
+        # This is a voice-chat turn, not dictation: never put the transcript
+        # into the composer. Queue it until the recording worker has exited.
+        self._pending_voice_transcript = transcript.strip()
 
     def on_recording_error(self, error):
         self.add_message("Gia", f"I couldn't transcribe that recording: {error}")
@@ -2334,8 +2357,8 @@ class GiaWindow(QMainWindow):
         self.attach_button.setEnabled(True)
         self.mic_button.setEnabled(True)
         self.mic_button.setIcon(material_icon("mic", COLORS["forest"], 22))
-        self.mic_button.setToolTip("Start voice recording")
-        self.mic_button.setAccessibleName("Start voice recording")
+        self.mic_button.setToolTip("Start voice chat — press to speak")
+        self.mic_button.setAccessibleName("Start voice chat")
         self.update_intelligence_controls()
         self.mic_button.setStyleSheet(f"""
             QToolButton {{
@@ -2346,6 +2369,12 @@ class GiaWindow(QMainWindow):
             QToolButton:hover {{ background-color: {COLORS['border']}; }}
         """)
         self.set_status("Idle")
+
+        transcript = self._pending_voice_transcript
+        self._pending_voice_transcript = None
+        if transcript:
+            self.add_message("You", transcript)
+            self.start_worker("voice_chat", transcript)
 
         if self._close_when_worker_finishes:
             self._close_when_worker_finishes = False
@@ -2406,6 +2435,18 @@ class GiaWindow(QMainWindow):
                 )
                 event.ignore()
                 return
+
+        if (
+            self.startup_greeting_worker is not None
+            and self.startup_greeting_worker.isRunning()
+        ):
+            self._close_when_worker_finishes = True
+            self.setWindowTitle("Gia — Finishing startup greeting…")
+            self.startup_greeting_worker.finished.connect(
+                lambda: QTimer.singleShot(0, self.close)
+            )
+            event.ignore()
+            return
 
         if (
             self.vibe_comment_worker is not None
