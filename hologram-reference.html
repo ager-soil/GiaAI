@@ -33,10 +33,9 @@ let motionEnabled = true;
 window.setGiaMotionEnabled = enabled => { motionEnabled = !!enabled; if (!motionEnabled) render(2); };
 const giaSignals = {mode:'idle',emotion:'neutral',music:false,musicLevel:0,beat:false,speechLevel:0};
 function refreshGiaMotion(){
-  const base = giaSignals.mode==='thinking'?.72:giaSignals.mode==='speaking'?1.18:giaSignals.mode==='listening'?1.02:.96;
+  const base = .22;
   // Hair responds subtly to every state, with extra lift for music and beats.
-  CONFIG.wind = base + giaSignals.musicLevel*.62 + (giaSignals.beat?.24:0) +
-    (giaSignals.mode==='speaking'?giaSignals.speechLevel*.16:0);
+  CONFIG.wind = base;
   CONFIG.glow = 1 + giaSignals.musicLevel*.18 + giaSignals.speechLevel*.22 +
     (giaSignals.mode==='listening'?.08:giaSignals.mode==='thinking'?.04:0);
 }
@@ -81,12 +80,12 @@ const BLUE='22,130,220', CYAN='50,215,255', TEAL='20,230,205', GREEN='40,255,125
 
 /* ---------- shapes ---------- */
 // Front-facing facial silhouette, centered over the neck and shoulders.
-const FACE = [[715,214],[660,222],[618,300],[570,372],[533,425],[541,482],[588,526],[632,549],[672,559],[706,543],[737,500],[758,446],[771,385],[776,310],[762,248]];
+const FACE = [[715,214],[660,222],[618,300],[570,372],[533,425],[541,482],[588,526],[632,560],[672,572],[706,552],[737,500],[758,446],[771,385],[776,310],[762,248]];
 // Slightly lengthen the lower neck/torso silhouette while keeping the head unchanged.
 const elongateSpine = points => points.map(([x,y]) => [x, y > 560 ? 560 + (y - 560) * 1.085 : y]);
 const BODY_L = elongateSpine([[534,440],[546,520],[545,580],[531,625],[497,660],[430,690],[352,706],[308,738],[288,790],[272,850],[258,943]]);
 const BODY_L2 = elongateSpine([[258,943],[315,985],[380,1030],[412,1080],[442,1135],[470,1194]]);
-const BODY_R = elongateSpine([[806,1194],[832,1155],[885,1104],[938,1062],[964,1010],[966,955],[941,908],[942,850],[932,795],[906,752],[850,727],[765,716],[704,690],[676,645],[671,558]]);
+const BODY_R = elongateSpine([[806,1194],[832,1155],[885,1104],[938,1062],[964,1010],[966,955],[941,908],[942,850],[932,795],[906,752],[850,727],[765,716],[704,690],[676,645],[674,575]]);
 const smooth = p => { const r=[],n=(p.length-1)*10; for(let i=0;i<=n;i++) r.push(cr(p,i/n)); return r; };
 const BODY = [...smooth(BODY_L), ...smooth(BODY_L2), ...smooth(BODY_R)];
 function poly(g, p, close) { p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])); if(close) g.closePath(); }
@@ -318,9 +317,10 @@ function fadeLowerEdge(g){
   g.fillStyle=fade;g.fillRect(0,1070,W,150);g.restore();
 }
 function drawBottomHaze(g,time){
-  const pulse=.78+.22*Math.sin(time*1.35);g.save();g.globalCompositeOperation='lighter';
-  blob(g,612,1178,300,82,CYAN,.10*pulse);blob(g,612,1202,220,46,TEAL,.12*pulse);
-  blob(g,612,1224,430,34,BLUE,.055*pulse);g.restore();
+  // Static grounding haze: state animation belongs to the rings, not the shadow itself.
+  g.save();g.globalCompositeOperation='lighter';
+  blob(g,612,1178,300,82,CYAN,.085);blob(g,612,1202,220,46,TEAL,.10);
+  blob(g,612,1224,430,34,BLUE,.045);g.restore();
 }
 
 /* ---------- chest-led breathing ---------- */
@@ -379,17 +379,15 @@ function render(time) {
   const breathRate=giaSignals.mode==='speaking'?1.55:giaSignals.mode==='listening'?1.12:giaSignals.mode==='thinking'?1.0:1.25;
   const breathStrength=giaSignals.mode==='speaking'?.62:giaSignals.mode==='listening'?.78:giaSignals.mode==='thinking'?.86:1;
   const idleBreath=(.5+.5*Math.sin(time*breathRate))*breathStrength;
-  const thinkPulse=giaSignals.mode==='thinking'?.018*(.5+.5*Math.sin(time*.72)):0;
-  const listenPulse=giaSignals.mode==='listening'?.012*(.5+.5*Math.sin(time*1.8)):0;
-  const talkPulse=giaSignals.mode==='speaking'?.012*(.5+.5*Math.sin(time*7.5))*(.25+giaSignals.speechLevel):0;
-  const g=L.main, pulse=.94+.04*Math.sin(time*1.1)+giaSignals.musicLevel*.10+giaSignals.speechLevel*.12+thinkPulse+listenPulse+talkPulse;
+  // Keep the character's motion local to the upper torso; no whole-avatar bobbing.
+  const g=L.main;
   wipe(g);
   rings(g,time,false);
   hairLayer(g,L.hair,[...backHair,...bun],time);
   drawBreathingTorso(g,bodyFill,idleBreath);
-  g.globalCompositeOperation='lighter'; g.globalAlpha=pulse;
+  g.globalCompositeOperation='lighter';
   drawBreathingTorso(g,bodyLight,idleBreath);
-  g.globalAlpha=1; g.globalCompositeOperation='source-over';
+  g.globalCompositeOperation='source-over';
   chestBreath(g,idleBreath);
   put(g,faceFill);
   put(g,L.scalp);
@@ -423,9 +421,6 @@ function render(time) {
   out.setTransform(k,0,0,k,ox,oy); out.globalCompositeOperation='lighter'; out.imageSmoothingQuality='high';
   // Keep the stage fully transparent; only Gia and her state rings are rendered.
   // Keep the avatar silhouette stable; idle breathing is localized to the bust.
-  out.translate(CX,790);
-  out.scale(1,1+thinkPulse*.16+listenPulse*.10+talkPulse*.08);
-  out.translate(-CX,-790);
   put(out,g);
   for (const [b,a] of [[L.b1,.17],[L.b2,.17],[L.b3,.2]]) { out.globalAlpha=a*CONFIG.glow; put(out,b); }
   out.globalAlpha=1;
