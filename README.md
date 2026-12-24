@@ -10,9 +10,9 @@
 - **Image understanding:** Attach an image and ask Gia to analyse it.
 - **Local memory:** Saves conversation text in a SQLite database on the device and restores recent conversation history when Gia is reopened. No separate database server is required.
 - **Text-to-speech:** Generates spoken responses with Gemini TTS and plays them through the default audio output.
-- **3D holographic character:** A fully particle-built Three.js character rendered locally in the desktop window. The face, facial features, hair, neck, shoulders and upper body are formed from batched point clouds, with layered hair filaments, subtle breathing, head tracking, listening/thinking/speaking movement, expressions, and music-reactive motion. The character is generated locally without external model downloads; geometry is grouped into a modest number of point-cloud draw calls for integrated-GPU efficiency.
+- **3D character architecture:** The procedural Three.js renderer and avatar assets remain in the repository, but the hologram is temporarily hidden while the character composition is redesigned. The renderer can be reconnected later without rebuilding its underlying 3D architecture.
 - **Speech-aware animation:** Gia's TTS PCM amplitude drives subtle mouth movement while her voice is playing.
-- **Music Vibe Mode:** Automatically detects Windows system playback through WASAPI loopback (not the microphone), animates Gia's 3D character to the music energy and beat, and occasionally makes a short spoken remark when Gia is otherwise idle. Audio is analysed locally; the music is not uploaded.
+- **Music Vibe Mode:** Automatically detects Windows system playback through WASAPI loopback (not the microphone) and occasionally makes a short spoken remark when Gia is otherwise idle. The existing 3D renderer's music-reactive animation is retained in the project but is not visible while the hologram is disabled. Audio is analysed locally; the music is not uploaded.
 - **Assistant persona:** Configured with a calm, warm, gentle Indian style and concise replies.
 
 ## Technology
