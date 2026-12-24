@@ -9,7 +9,7 @@
 - **AI responses:** Uses Gemini to generate streamed replies, with interaction continuity during a running session.
 - **Image understanding:** Attach an image and ask Gia to analyse it.
 - **Local memory:** Saves conversation text in a SQLite database on the device and restores recent conversation history when Gia is reopened. No separate database server is required.
-- **Expressive text-to-speech:** Uses Gemini TTS with context-aware delivery styles for professional, reassuring, affectionate, upbeat, and natural conversation. Sulafat remains the default female voice and the fallback for an optional custom Gia voice; Windows SAPI is the final fallback.
+- **Expressive text-to-speech:** Uses one Gemini TTS voice, Sulafat, with a consistent feminine Indian-English identity and context-aware delivery for professional, reassuring, affectionate, upbeat, and everyday conversation. Gia's delivery is designed to feel smooth, fluid, emotionally nuanced, and engaging while retaining her own identity. Windows SAPI is used only if Gemini TTS is unavailable.
 - **3D character architecture:** The procedural Three.js renderer and avatar assets remain in the repository, but the hologram is temporarily hidden while the character composition is redesigned. The renderer can be reconnected later without rebuilding its underlying 3D architecture.
 - **Speech-aware animation:** Gia's TTS PCM amplitude drives subtle mouth movement while her voice is playing.
 - **Music Vibe Mode:** Automatically detects Windows system playback through WASAPI loopback (not the microphone) and occasionally makes a short spoken remark when Gia is otherwise idle. The existing 3D renderer's music-reactive animation is retained in the project but is not visible while the hologram is disabled. Audio is analysed locally; the music is not uploaded.
@@ -81,18 +81,19 @@ GEMINI_API_KEY=your_gemini_api_key_here
 
 Replace the placeholder with your own API key. Keep this file private: **never commit or publish your `.env` file or API key.**
 
-### Optional custom Gia voice
+### Gia's voice
 
-Gia uses Sulafat by default. To try a custom voice designed specifically for Gia, first create a voice with Gemini Voice Design through Google Cloud Agent Platform. Voice Design is currently a Preview feature and creating a voice incurs usage charges. The existing Gemini API key alone is not sufficient for voice creation: you need a Google Cloud project with the Vertex AI API enabled and Application Default Credentials configured.
+Gia uses Gemini TTS with the Sulafat voice as her single standard voice. Her
+spoken delivery is shaped through Gemini speech-style instructions: warm and
+smooth, naturally feminine, subtly Indian-English, conversational, and
+emotionally expressive. Professional, affectionate, reassuring, upbeat, and
+everyday conversations adjust the delivery while preserving one consistent
+voice identity.
 
-After creating and auditioning the voice, add its project ID and returned voice ID to your local `.env` file:
-
-```env
-GOOGLE_CLOUD_PROJECT=your_google_cloud_project_id
-GIA_CUSTOM_VOICE_ID=voice_your_created_voice_id
-```
-
-On Windows, configure Application Default Credentials with the Google Cloud CLI using `gcloud auth application-default login`. If the custom voice is unavailable or fails, Gia automatically retries with Sulafat. Leave both optional settings blank to keep using Sulafat only. Do not add credentials or voice IDs to a public commit.
+Only the standard `GEMINI_API_KEY` is required for Gemini features. Developers
+do not need a Google Cloud project, Vertex AI setup, Application Default
+Credentials, or a custom voice ID to run Gia. If Gemini TTS is unavailable,
+Gia can use an installed female Windows SAPI voice as a local fallback.
 
 ## Run Gia
 
