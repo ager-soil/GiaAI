@@ -8,7 +8,7 @@ import threading
 import time
 import uuid
 
-from PySide6.QtCore import QByteArray, QPointF, QRectF, Qt, QThread, QTimer, Signal, QUrl
+from PySide6.QtCore import QByteArray, QEvent, QPoint, QPointF, QRectF, Qt, QThread, QTimer, Signal, QUrl
 from PySide6.QtGui import (
     QColor, QDesktopServices, QFont, QIcon, QPainter, QPixmap, QPen, QBrush,
     QLinearGradient, QRadialGradient, QPainterPath
@@ -458,6 +458,82 @@ class CharacterControlRail(QFrame):
         pulse_y = first_y + (last_y - first_y) * self._particle_phase
         painter.setBrush(QBrush(QColor("#8AF5DF")))
         painter.drawEllipse(QPointF(spine_x, pulse_y), 2.0, 2.0)
+        painter.end()
+
+
+
+class CharacterSpineOverlay(QWidget):
+    """Draw the shared character-control spine across the stage to Gia's emitter."""
+
+    def __init__(self, stage, rail, avatar_view):
+        super().__init__(stage)
+        self.stage = stage
+        self.rail = rail
+        self.avatar_view = avatar_view
+        self._phase = 0.0
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+        self.setGeometry(stage.rect())
+        stage.installEventFilter(self)
+        self._timer = QTimer(self)
+        self._timer.setInterval(40)
+        self._timer.timeout.connect(self._advance)
+        self._timer.start()
+        self.raise_()
+
+    def eventFilter(self, watched, event):
+        if watched is self.stage and event.type() == QEvent.Type.Resize:
+            self.setGeometry(self.stage.rect())
+            self.raise_()
+        return super().eventFilter(watched, event)
+
+    def _advance(self):
+        self._phase = (self._phase + 0.018) % 1.0
+        self.update()
+
+    def paintEvent(self, event):
+        buttons = [
+            button for button in self.rail.findChildren(QPushButton)
+            if button.text() in CharacterControlRail.ACCENTS and button.isVisible()
+        ]
+        if len(buttons) != 3 or not self.avatar_view.isVisible():
+            return
+
+        centers = [button.mapTo(self, button.rect().center()) for button in buttons]
+        middle_y = sum(point.y() for point in centers) / len(centers)
+        source = self.rail.mapTo(self, QPoint(12, round(middle_y)))
+        target = self.avatar_view.mapTo(
+            self, QPoint(self.avatar_view.width() // 2, round(self.avatar_view.height() * .93))
+        )
+
+        path = QPainterPath(QPointF(source))
+        horizontal_span = source.x() - target.x()
+        path.cubicTo(
+            source.x() - horizontal_span * .34, source.y() + 2,
+            target.x() + horizontal_span * .10, target.y() - 92,
+            target.x(), target.y()
+        )
+
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        # This is the control/data connection, not the hologram projection beam.
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(30, 190, 205, 24), 13))
+        painter.drawPath(path)
+        painter.setPen(QPen(QColor(65, 218, 210, 92), 3.2))
+        painter.drawPath(path)
+        painter.setPen(QPen(QColor(175, 255, 239, 185), 1.15))
+        painter.drawPath(path)
+
+        pulse = path.pointAtPercent(self._phase)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QBrush(QColor(105, 255, 231, 45)))
+        painter.drawEllipse(pulse, 7.0, 7.0)
+        painter.setBrush(QBrush(QColor(190, 255, 245, 235)))
+        painter.drawEllipse(pulse, 2.5, 2.5)
+        painter.setBrush(QBrush(QColor(90, 245, 225, 105)))
+        painter.drawEllipse(QPointF(target), 5.0, 5.0)
         painter.end()
 
 
@@ -1056,6 +1132,7 @@ class GiaWindow(QMainWindow):
         controls_layout.addWidget(self.music_state_label)
         core_body.addWidget(controls, 2)
         layout.addLayout(core_body, 1)
+        self.character_spine_overlay = CharacterSpineOverlay(stage, controls, self.avatar_view)
         return stage
 
     def show_character_dialog(self):
