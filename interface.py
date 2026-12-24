@@ -1,5 +1,6 @@
 import json
 import os
+import psutil
 import queue
 import re
 import sys
@@ -13,7 +14,6 @@ from PySide6.QtGui import (
     QLinearGradient, QRadialGradient, QPainterPath
 )
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMainWindow,
     QPlainTextEdit,
+    QProgressBar,
     QMessageBox,
     QPushButton,
     QToolButton,
@@ -544,10 +545,29 @@ class GiaWindow(QMainWindow):
         left_column.addWidget(self.left_hud, 2)
         left_container = QWidget()
         left_container.setLayout(left_column)
-        workspace.addWidget(left_container, 5)
+        workspace.addWidget(left_container, 4)
         self.chat_area = self.create_chat_area()
         workspace.addWidget(self.chat_area, 6)
+
+        right_column = QVBoxLayout()
+        right_column.setContentsMargins(0, 0, 0, 0)
+        right_column.setSpacing(10)
+        self.intelligence_panel = self.create_intelligence_panel()
+        self.system_monitor_panel = self.create_system_monitor_panel()
+        right_column.addWidget(self.intelligence_panel, 1)
+        right_column.addWidget(self.system_monitor_panel, 1)
+        right_container = QWidget()
+        right_container.setLayout(right_column)
+        workspace.addWidget(right_container, 3)
         main_layout.addLayout(workspace, 1)
+
+        self._last_network_counters = psutil.net_io_counters()
+        self._last_network_sample = time.monotonic()
+        self.system_monitor_timer = QTimer(self)
+        self.system_monitor_timer.setInterval(1000)
+        self.system_monitor_timer.timeout.connect(self.update_system_monitor)
+        self.update_system_monitor()
+        self.system_monitor_timer.start()
 
     # --------------------------------------------------
     # LEFT AND RIGHT JARVIS-STYLE HUD PANELS
@@ -685,13 +705,130 @@ class GiaWindow(QMainWindow):
         return panel
 
     def create_intelligence_panel(self):
-        # Compatibility stub; the Intelligence rail is no longer displayed.
-        panel, layout = self.create_hud_panel("GIA STATUS", "LIVE ACTIVITY")
-        layout.addWidget(self.create_hud_card("Assistant", "Ready"))
+        panel, layout = self.create_hud_panel(
+            "INTELLIGENCE",
+            "CORE SYSTEMS · INTEGRATIONS"
+        )
+        layout.addWidget(self.create_hud_card(
+            "Gia Status", "Assistant core · Reserved for live diagnostics"
+        ))
+        layout.addWidget(self.create_hud_card(
+            "Gemini", "AI engine · Integration controls coming later"
+        ))
+        layout.addWidget(self.create_hud_card(
+            "Voice System", "Speech input and output · Controls coming later"
+        ))
+        layout.addStretch(1)
         return panel
 
-    def create_right_hud(self):
-        return QWidget()
+    def create_system_metric(self, title, initial_value="—", show_bar=True):
+        card = QFrame()
+        card.setStyleSheet("""
+            QFrame {
+                background: #10232D;
+                border: 1px solid #294A56;
+                border-radius: 11px;
+            }
+        """)
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(9, 7, 9, 7)
+        card_layout.setSpacing(5)
+
+        heading = QHBoxLayout()
+        title_label = QLabel(title.upper())
+        title_label.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
+        title_label.setStyleSheet("color:#A7D9D5;letter-spacing:1px;border:none;")
+        value_label = QLabel(initial_value)
+        value_label.setFont(QFont("Segoe UI", 8, QFont.Weight.DemiBold))
+        value_label.setStyleSheet("color:#78EBD5;border:none;")
+        heading.addWidget(title_label)
+        heading.addStretch(1)
+        heading.addWidget(value_label)
+        card_layout.addLayout(heading)
+
+        progress = None
+        if show_bar:
+            progress = QProgressBar()
+            progress.setRange(0, 100)
+            progress.setValue(0)
+            progress.setTextVisible(False)
+            progress.setFixedHeight(7)
+            progress.setStyleSheet("""
+                QProgressBar {
+                    background:#07131A;
+                    border:0;
+                    border-radius:3px;
+                }
+                QProgressBar::chunk {
+                    background:#45D8BE;
+                    border-radius:3px;
+                }
+            """)
+            card_layout.addWidget(progress)
+        return card, value_label, progress
+
+    def create_system_monitor_panel(self):
+        panel, layout = self.create_hud_panel(
+            "SYSTEM MONITOR",
+            "LIVE DESKTOP PERFORMANCE"
+        )
+        self.cpu_card, self.cpu_value_label, self.cpu_bar = self.create_system_metric("CPU")
+        self.ram_card, self.ram_value_label, self.ram_bar = self.create_system_metric("RAM")
+        self.disk_card, self.disk_value_label, self.disk_bar = self.create_system_metric("DISK")
+        self.network_card, self.network_value_label, _ = self.create_system_metric(
+            "NETWORK", "↓ 0 KB/s   ↑ 0 KB/s", show_bar=False
+        )
+        for card in (
+            self.cpu_card, self.ram_card, self.disk_card, self.network_card
+        ):
+            layout.addWidget(card)
+        layout.addStretch(1)
+        return panel
+
+    @staticmethod
+    def format_network_rate(bytes_per_second):
+        if bytes_per_second >= 1024 * 1024:
+            return f"{bytes_per_second / (1024 * 1024):.1f} MB/s"
+        if bytes_per_second >= 1024:
+            return f"{bytes_per_second / 1024:.1f} KB/s"
+        return f"{bytes_per_second:.0f} B/s"
+
+    def update_system_monitor(self):
+        try:
+            cpu = psutil.cpu_percent(interval=None)
+            memory = psutil.virtual_memory()
+            disk = psutil.disk_usage(os.path.abspath(os.sep))
+            counters = psutil.net_io_counters()
+            sampled_at = time.monotonic()
+            elapsed = max(0.001, sampled_at - self._last_network_sample)
+            download_rate = max(
+                0, counters.bytes_recv - self._last_network_counters.bytes_recv
+            ) / elapsed
+            upload_rate = max(
+                0, counters.bytes_sent - self._last_network_counters.bytes_sent
+            ) / elapsed
+            self._last_network_counters = counters
+            self._last_network_sample = sampled_at
+
+            self.cpu_value_label.setText(f"{cpu:.0f}%")
+            self.cpu_bar.setValue(int(cpu))
+            self.ram_value_label.setText(
+                f"{memory.percent:.0f}% · {memory.used / (1024 ** 3):.1f}/"
+                f"{memory.total / (1024 ** 3):.1f} GB"
+            )
+            self.ram_bar.setValue(int(memory.percent))
+            self.disk_value_label.setText(
+                f"{disk.percent:.0f}% · {disk.used / (1024 ** 3):.0f}/"
+                f"{disk.total / (1024 ** 3):.0f} GB"
+            )
+            self.disk_bar.setValue(int(disk.percent))
+            self.network_value_label.setText(
+                f"↓ {self.format_network_rate(download_rate)}   "
+                f"↑ {self.format_network_rate(upload_rate)}"
+            )
+        except Exception as error:
+            self.network_value_label.setText("Monitor unavailable")
+            self.network_value_label.setToolTip(str(error))
 
     def create_model_stage(self):
         stage = QFrame()
@@ -724,20 +861,41 @@ class GiaWindow(QMainWindow):
         self.avatar_state = "idle"
         self.avatar_emotion = "neutral"
         self.avatar_page_ready = False
-        self.avatar_view = QWebEngineView(stage)
-        self.avatar_view.setObjectName("giaHtmlHologram")
-        self.avatar_view.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
-        self.avatar_view.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.avatar_view.setStyleSheet("background: transparent; border: none;")
-        self.avatar_view.page().setBackgroundColor(QColor(0, 0, 0, 0))
-        self.avatar_view.loadFinished.connect(self.on_avatar_loaded)
-        self.avatar_view.setUrl(QUrl.fromLocalFile(
-            os.path.join(os.path.dirname(os.path.abspath(__file__)), "hologram-avatar.html")
-        ))
-        core_body.addWidget(self.avatar_view, 5)
+        # Keep the existing Three.js renderer and avatar assets in the repository,
+        # but do not instantiate or load the hologram in this interface revision.
+        self.avatar_view = None
+        core_space = QFrame()
+        core_space.setStyleSheet("""
+            QFrame {
+                background: qradialgradient(
+                    cx:0.5, cy:0.48, radius:0.72,
+                    stop:0 #10232C, stop:0.72 #091720, stop:1 #071119
+                );
+                border: 1px solid #1B3B46;
+                border-radius: 18px;
+            }
+        """)
+        core_space_layout = QVBoxLayout(core_space)
+        core_space_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        core_space_layout.setSpacing(8)
+        reserved_title = QLabel("3D CORE SPACE")
+        reserved_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        reserved_title.setFont(QFont("Segoe UI", 10, QFont.Weight.Bold))
+        reserved_title.setStyleSheet(
+            "color:#7DE9D3;letter-spacing:2px;border:none;background:transparent;"
+        )
+        reserved_note = QLabel("HOLOGRAM TEMPORARILY DISABLED")
+        reserved_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        reserved_note.setFont(QFont("Segoe UI", 8))
+        reserved_note.setStyleSheet(
+            "color:#78939D;letter-spacing:1px;border:none;background:transparent;"
+        )
+        core_space_layout.addWidget(reserved_title)
+        core_space_layout.addWidget(reserved_note)
+        core_body.addWidget(core_space, 5)
         controls = CharacterControlRail()
         controls_layout = QVBoxLayout(controls)
-        controls_layout.setContentsMargins(30, 0, 2, 0)
+        controls_layout.setContentsMargins(18, 0, 2, 0)
         controls_layout.setSpacing(16)
         hint = QLabel("CHARACTER CONTROLS")
         hint.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
@@ -763,9 +921,6 @@ class GiaWindow(QMainWindow):
             button.clicked.connect(callback)
             controls_layout.addWidget(button)
         controls_layout.addStretch(1)
-        self.core_emotion_label = QLabel("MOOD  ·  NEUTRAL")
-        self.core_emotion_label.setStyleSheet("color:#78EBD5;border:none;font-size:8pt;")
-        controls_layout.addWidget(self.core_emotion_label)
         self.music_state_label = QLabel("MUSIC  ·  SCANNING")
         self.music_state_label.setStyleSheet("color:#8CA9B2;border:none;font-size:8pt;")
         self.music_state_label.setWordWrap(True)
@@ -2019,6 +2174,9 @@ class GiaWindow(QMainWindow):
     # --------------------------------------------------
 
     def closeEvent(self, event):
+        if hasattr(self, "system_monitor_timer"):
+            self.system_monitor_timer.stop()
+
         if hasattr(self, "music_monitor") and self.music_monitor.isRunning():
             self.music_monitor.stop()
             if not self.music_monitor.wait(1800):
