@@ -277,9 +277,9 @@ function paintBody() {
   for (let i=-6;i<=6;i++){ const k=i/6, x=682+Math.sin(k*1.5)*118; g.globalAlpha=.17; g.beginPath(); g.moveTo(700+k*70,205); g.quadraticCurveTo(x+k*26,370,672+k*62,570); g.stroke(); }
   for (let i=0;i<12;i++){ const y=235+i*28; g.globalAlpha=.15; g.beginPath(); g.moveTo(520,y+(i-4)*2); g.quadraticCurveTo(665,y+(i-3)*5,790,y-8); g.stroke(); }
   g.fillStyle='#c8fbff'; for(let i=0;i<34;i++){ g.globalAlpha=rnd()*.6; g.fillRect(550+rnd()*215,240+rnd()*290,1.7,1.7); }
-  // Keep the face contour continuous; the lower jaw uses a softer, quieter glow.
+  // Restore the visible face outline while keeping the neck connection intact.
   g.globalAlpha=1;
-  rim(g,()=>trace(g,FACE,true),[[90,.018],[54,.026],[28,.035],[12,.05]],'35,170,235',.55);
+  rim(g,()=>trace(g,FACE,true),SOFT,'35,170,235',.42);
   g.restore();
   g.globalCompositeOperation='lighter';
   rim(g,()=>trace(g,FACE,true),[[12,.035],[5,.065],[2,.10]],'95,220,255',.7);
