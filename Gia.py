@@ -168,22 +168,22 @@ def select_speech_style(user_text="", response_text=""):
 
     if any(term in context for term in affectionate_terms):
         delivery = (
-            "Affectionate and lightly playful, with a relaxed intimate pace, "
+            "warm, affectionate and lightly playful, with a relaxed intimate pace, "
             "soft warmth, delicate emphasis, and a natural smile in the voice."
         )
     elif any(term in context for term in reassuring_terms):
         delivery = (
-            "Gentle, calm and reassuring, with an unhurried pace, softer "
+            "gentle, calm and reassuring, with an unhurried pace, softer "
             "volume, patient pauses, and steady comforting warmth."
         )
     elif any(term in context for term in upbeat_terms):
         delivery = (
-            "Bright, genuinely pleased and lively, with a little lift in "
+            "bright, genuinely pleased and lively, with a little lift in "
             "energy and expressive but believable intonation."
         )
     elif any(term in context for term in professional_terms):
         delivery = (
-            "Composed, clear and confident, with measured pacing, crisp "
+            "clear, composed and confident in a professional conversation, with measured pacing, crisp "
             "articulation, and quiet authority without sounding stiff."
         )
     else:
