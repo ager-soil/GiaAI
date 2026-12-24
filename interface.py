@@ -474,12 +474,16 @@ class CharacterSpineOverlay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+        # QWebEngineView uses a separately composited surface; keep this transparent
+        # overlay above it so the control spine remains visible across the hologram.
+        self.setAttribute(Qt.WidgetAttribute.WA_AlwaysStackOnTop, True)
         self.setGeometry(stage.rect())
         stage.installEventFilter(self)
         self._timer = QTimer(self)
         self._timer.setInterval(40)
         self._timer.timeout.connect(self._advance)
         self._timer.start()
+        self.show()
         self.raise_()
 
     def eventFilter(self, watched, event):
