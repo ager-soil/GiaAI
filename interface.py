@@ -14,6 +14,7 @@ from PySide6.QtGui import (
     QLinearGradient, QRadialGradient, QPainterPath
 )
 from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -861,12 +862,10 @@ class GiaWindow(QMainWindow):
         self.avatar_state = "idle"
         self.avatar_emotion = "neutral"
         self.avatar_page_ready = False
-        # Keep the existing Three.js renderer and avatar assets in the repository,
-        # but do not instantiate or load the hologram in this interface revision.
-        self.avatar_view = None
         core_space = QFrame()
+        core_space.setObjectName("avatarCoreSpace")
         core_space.setStyleSheet("""
-            QFrame {
+            QFrame#avatarCoreSpace {
                 background: qradialgradient(
                     cx:0.5, cy:0.48, radius:0.72,
                     stop:0 #10232C, stop:0.72 #091720, stop:1 #071119
@@ -876,22 +875,18 @@ class GiaWindow(QMainWindow):
             }
         """)
         core_space_layout = QVBoxLayout(core_space)
-        core_space_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        core_space_layout.setSpacing(8)
-        reserved_title = QLabel("3D CORE SPACE")
-        reserved_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        reserved_title.setFont(QFont("Segoe UI", 10, QFont.Weight.Bold))
-        reserved_title.setStyleSheet(
-            "color:#7DE9D3;letter-spacing:2px;border:none;background:transparent;"
-        )
-        reserved_note = QLabel("HOLOGRAM TEMPORARILY DISABLED")
-        reserved_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        reserved_note.setFont(QFont("Segoe UI", 8))
-        reserved_note.setStyleSheet(
-            "color:#78939D;letter-spacing:1px;border:none;background:transparent;"
-        )
-        core_space_layout.addWidget(reserved_title)
-        core_space_layout.addWidget(reserved_note)
+        core_space_layout.setContentsMargins(0, 0, 0, 0)
+        core_space_layout.setSpacing(0)
+        self.avatar_view = QWebEngineView(core_space)
+        self.avatar_view.setMinimumSize(0, 0)
+        self.avatar_view.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.avatar_view.setStyleSheet("background:transparent;border:none;")
+        self.avatar_view.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.avatar_view.page().setBackgroundColor(QColor(0, 0, 0, 0))
+        self.avatar_view.loadFinished.connect(self.on_avatar_loaded)
+        core_space_layout.addWidget(self.avatar_view)
+        avatar_html = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hologram-avatar.html")
+        self.avatar_view.setUrl(QUrl.fromLocalFile(avatar_html))
         core_body.addWidget(core_space, 5)
         controls = CharacterControlRail()
         controls_layout = QVBoxLayout(controls)
