@@ -363,68 +363,137 @@ def think_stream(text, on_text, image_path=None):
     return answer
 
 
-def stream_speak(text, audio_output=None, audio_level_callback=None):
-    """
-    Generate speech and optionally report lightweight PCM amplitude for avatar lip motion.
-    The callback receives normalized audio energy (0.0 to 1.0).
-    """
-    if not text or not text.strip():
-        return
+# Once Gemini reports a daily TTS quota error, stop making further TTS
+# requests for this app session and use the local Windows voice instead.
+_GEMINI_TTS_QUOTA_EXHAUSTED = False
 
-    import sounddevice as sd
-    import numpy as np
 
-    response_stream = get_client().models.generate_content_stream(
-        model=TTS_MODEL,
-        contents=[{
-            "role": "user",
-            "parts": [{
-                "text": text.strip(),
-                "speech_metadata": {"style": VOICE_STYLE}
-            }]
-        }],
-        config={
-            "response_modalities": ["AUDIO"],
-            "speech_config": {
-                "voice_config": {"voice": VOICE_NAME}
-            }
-        }
-    )
+def _is_tts_quota_error(error):
+    message = str(error).lower()
+    return any(marker in message for marker in (
+        "429", "resource_exhausted", "quota exceeded",
+        "requests per day", "rate limit"
+    ))
 
-    def write_response(output_stream):
-        for chunk in response_stream:
-            if not chunk.candidates or not chunk.candidates[0].content:
-                continue
 
-            for part in chunk.candidates[0].content.parts or []:
-                if part.inline_data and part.inline_data.data:
-                    audio_data = part.inline_data.data
-                    output_stream.write(audio_data)
-                    if audio_level_callback is not None:
-                        try:
-                            samples = np.frombuffer(audio_data, dtype=np.int16)
-                            if samples.size:
-                                rms = float(np.sqrt(np.mean(
-                                    np.square(samples.astype(np.float32))
-                                )))
-                                audio_level_callback(min(1.0, rms / 9000.0))
-                        except Exception:
-                            pass
+def _speak_locally(text, audio_level_callback=None):
+    """Speak with Windows' built-in SAPI voice; no network or API quota needed."""
+    try:
+        import pyttsx3
+        engine = pyttsx3.init(driverName="sapi5")
+        engine.setProperty("rate", 178)
+        engine.setProperty("volume", 1.0)
+
+        if audio_level_callback is not None:
+            engine.connect(
+                "started-utterance",
+                lambda name: audio_level_callback(0.22)
+            )
+            engine.connect(
+                "finished-utterance",
+                lambda name, completed: audio_level_callback(0.0)
+            )
+
+        engine.say(text.strip())
+        engine.runAndWait()
+        engine.stop()
+    except Exception as error:
         if audio_level_callback is not None:
             try:
                 audio_level_callback(0.0)
             except Exception:
                 pass
+        raise RuntimeError(
+            "Gemini TTS was unavailable and Windows local speech failed. "
+            "Install the project requirements and check that Windows has a "
+            f"speech voice enabled. Details: {error}"
+        ) from error
 
-    if audio_output is not None:
-        write_response(audio_output)
-    else:
-        with sd.RawOutputStream(
-            samplerate=24000,
-            channels=1,
-            dtype="int16"
-        ) as output_stream:
-            write_response(output_stream)
+
+def stream_speak(text, audio_output=None, audio_level_callback=None):
+    """
+    Prefer Gemini's expressive voice, then fall back to Windows SAPI if TTS
+    fails before audio playback begins. A daily quota error disables further
+    Gemini TTS attempts for the rest of this app session.
+    """
+    global _GEMINI_TTS_QUOTA_EXHAUSTED
+
+    if not text or not text.strip():
+        return
+
+    if _GEMINI_TTS_QUOTA_EXHAUSTED:
+        _speak_locally(text, audio_level_callback)
+        return
+
+    import sounddevice as sd
+    import numpy as np
+
+    audio_started = False
+
+    try:
+        response_stream = get_client().models.generate_content_stream(
+            model=TTS_MODEL,
+            contents=[{
+                "role": "user",
+                "parts": [{
+                    "text": text.strip(),
+                    "speech_metadata": {"style": VOICE_STYLE}
+                }]
+            }],
+            config={
+                "response_modalities": ["AUDIO"],
+                "speech_config": {
+                    "voice_config": {"voice": VOICE_NAME}
+                }
+            }
+        )
+
+        def write_response(output_stream):
+            nonlocal audio_started
+            for chunk in response_stream:
+                if not chunk.candidates or not chunk.candidates[0].content:
+                    continue
+
+                for part in chunk.candidates[0].content.parts or []:
+                    if part.inline_data and part.inline_data.data:
+                        audio_data = part.inline_data.data
+                        output_stream.write(audio_data)
+                        audio_started = True
+                        if audio_level_callback is not None:
+                            try:
+                                samples = np.frombuffer(audio_data, dtype=np.int16)
+                                if samples.size:
+                                    rms = float(np.sqrt(np.mean(
+                                        np.square(samples.astype(np.float32))
+                                    )))
+                                    audio_level_callback(min(1.0, rms / 9000.0))
+                            except Exception:
+                                pass
+            if audio_level_callback is not None:
+                try:
+                    audio_level_callback(0.0)
+                except Exception:
+                    pass
+
+        if audio_output is not None:
+            write_response(audio_output)
+        else:
+            with sd.RawOutputStream(
+                samplerate=24000,
+                channels=1,
+                dtype="int16"
+            ) as output_stream:
+                write_response(output_stream)
+
+    except Exception as error:
+        if _is_tts_quota_error(error):
+            _GEMINI_TTS_QUOTA_EXHAUSTED = True
+
+        # Do not replay the whole sentence if Gemini already emitted part of it.
+        if audio_started:
+            raise
+
+        _speak_locally(text, audio_level_callback)
 
 
 def speak(text):
