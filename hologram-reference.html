@@ -36,7 +36,7 @@ function refreshGiaMotion(){
   const base = .22;
   // Hair responds subtly to every state, with extra lift for music and beats.
   CONFIG.wind = base;
-  CONFIG.glow = 1; // Voice and listening reactions stay on the floor rings.
+  CONFIG.glow = 1.28; // Keep the brighter hologram bloom after state changes.
 }
 window.setGiaState = mode => { if(['idle','listening','thinking','speaking'].includes(mode)){giaSignals.mode=mode;refreshGiaMotion();} };
 window.setGiaEmotion = emotion => { if(['neutral','happy','curious','confused','empathetic','excited'].includes(emotion))giaSignals.emotion=emotion; };
@@ -324,20 +324,45 @@ function drawBottomHaze(g,time){
   g.restore();
 }
 
-/* ---------- central character-to-emitter conduit ---------- */
-function drawCoreConduit(g,time){
-  // A single luminous spine links Gia's central control core to the grounding shadow.
-  // It is deliberately narrow so it reads as one connected energy cord, not a second figure.
-  const pulse=.5+.5*Math.sin(time*1.35);
+/* ---------- hologram projection beam ---------- */
+function drawProjectionBeam(g,time,progress){
+  // Light rises from the emitter and forms Gia; this is separate from the UI control spine.
+  const pulse=.5+.5*Math.sin(time*2.1);
+  const reveal=Math.max(.18,Math.min(1,progress));
   g.save();
   g.globalCompositeOperation='lighter';
+  g.globalAlpha=.62+.22*pulse;
+  const beam=g.createLinearGradient(0,760,0,1225);
+  beam.addColorStop(0,'rgba(50,215,255,0)');
+  beam.addColorStop(.18,'rgba(50,215,255,.045)');
+  beam.addColorStop(.72,'rgba(35,205,255,.13)');
+  beam.addColorStop(1,'rgba(90,245,255,.28)');
+  g.fillStyle=beam;
+  g.beginPath();
+  g.moveTo(604,1218);
+  g.bezierCurveTo(600,1080,608,900,616,772);
+  g.lineTo(628,772);
+  g.bezierCurveTo(620,930,625,1090,620,1218);
+  g.closePath();
+  g.fill();
+
   g.lineCap='round';
-  const path=()=>{g.beginPath();g.moveTo(620,790);g.bezierCurveTo(618,900,614,1040,612,1210);};
-  g.strokeStyle='rgba(20,170,255,.18)';g.lineWidth=28;path();g.stroke();
-  g.strokeStyle=`rgba(50,215,255,${.16+pulse*.08})`;g.lineWidth=12;path();g.stroke();
-  g.strokeStyle=`rgba(205,246,255,${.28+pulse*.16})`;g.lineWidth=3.2;path();g.stroke();
-  // The lower end visibly joins the illuminated emitter shadow.
-  blob(g,612,1208,35,25,CYAN,.22+pulse*.12);
+  g.strokeStyle=`rgba(75,220,255,${(.12+pulse*.08)*reveal})`;
+  g.lineWidth=19;
+  g.beginPath();g.moveTo(612,1215);g.bezierCurveTo(608,1050,616,900,622,785);g.stroke();
+  g.strokeStyle=`rgba(190,250,255,${(.22+pulse*.14)*reveal})`;
+  g.lineWidth=2.2;
+  g.beginPath();g.moveTo(612,1212);g.bezierCurveTo(608,1050,616,900,622,785);g.stroke();
+
+  // A few upward-moving sparks make the beam read as active projection energy.
+  for(let i=0;i<5;i++){
+    const travel=(time*.22+i*.205)%1;
+    const y=1205-travel*405;
+    const x=612+Math.sin(time*1.8+i*1.7)*4;
+    const alpha=(.12+.24*Math.sin(travel*Math.PI))*reveal;
+    blob(g,x,y,3.5,8,CYAN,alpha);
+  }
+  blob(g,612,1208,48,22,CYAN,.18+pulse*.12);
   g.restore();
 }
 
@@ -401,12 +426,12 @@ function render(time) {
   const g=L.main;
   wipe(g);
   rings(g,time,false);
+  drawProjectionBeam(g,time,projectionProgress);
   hairLayer(g,L.hair,[...backHair,...bun],time);
   drawBreathingTorso(g,bodyFill,idleBreath);
   g.globalCompositeOperation='lighter';
   drawBreathingTorso(g,bodyLight,idleBreath);
   g.globalCompositeOperation='source-over';
-  drawCoreConduit(g,time);
   chestBreath(g,idleBreath);
   put(g,faceFill);
   put(g,L.scalp);
