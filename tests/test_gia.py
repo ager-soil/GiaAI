@@ -128,6 +128,69 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         self.assertEqual(voice, "Sulafat")
         self.assertIn("gentle, soft-spoken feminine Indian-English", captured["contents"][0]["parts"][0]["speech_metadata"]["style"])
 
+    def test_music_analysis_uses_gemini_and_deletes_uploaded_sample(self):
+        uploaded = SimpleNamespace(
+            uri="https://files.example/music.wav",
+            name="files/music-sample",
+            mime_type="audio/wav",
+        )
+        captured = {}
+        deleted = []
+
+        class FakeFiles:
+            def upload(self, file):
+                self_path = Path(file)
+                self.assert_exists = self_path.exists()
+                captured["uploaded_bytes"] = self_path.read_bytes()
+                return uploaded
+
+            def delete(self, name):
+                deleted.append(name)
+
+        class FakeInteractions:
+            def create(self, **kwargs):
+                captured.update(kwargs)
+                return SimpleNamespace(
+                    output_text="A steady electronic beat plays under a soft synth melody."
+                )
+
+        fake_client = SimpleNamespace(
+            files=FakeFiles(),
+            interactions=FakeInteractions(),
+        )
+
+        with patch.object(Gia, "get_client", return_value=fake_client):
+            result = Gia.analyze_music_audio(b"test-wav-audio")
+
+        self.assertEqual(
+            result,
+            "A steady electronic beat plays under a soft synth melody.",
+        )
+        self.assertEqual(captured["model"], Gia.MUSIC_MODEL)
+        self.assertEqual(captured["input"][1]["type"], "audio")
+        self.assertEqual(captured["input"][1]["uri"], uploaded.uri)
+        self.assertEqual(deleted, [uploaded.name])
+        self.assertEqual(captured["uploaded_bytes"], b"test-wav-audio")
+
+    def test_music_analysis_suppresses_no_comment_response(self):
+        uploaded = SimpleNamespace(
+            uri="https://files.example/music.wav",
+            name="files/music-sample",
+            mime_type="audio/wav",
+        )
+        fake_client = SimpleNamespace(
+            files=SimpleNamespace(
+                upload=lambda file: uploaded,
+                delete=lambda name: None,
+            ),
+            interactions=SimpleNamespace(
+                create=lambda **kwargs: SimpleNamespace(output_text="NO_COMMENT")
+            ),
+        )
+
+        with patch.object(Gia, "get_client", return_value=fake_client):
+            self.assertEqual(Gia.analyze_music_audio(b"test-wav-audio"), "")
+
     def test_local_memory_round_trip(self):
         Gia.save_memory_message("user", "Hello Gia")
         Gia.save_memory_message("assistant", "Hello sir")
