@@ -438,22 +438,35 @@ function render(time) {
   g.globalCompositeOperation='source-over';
   chestBreath(g,idleBreath);
   put(g,faceFill);
-  // Blend the jaw into the neck with a soft continuous holographic transition.
+  // Join the underside of the jaw to the neck as one continuous holographic surface.
+  // This bridge overlaps the face edge and the neck beneath it, hiding the visible seam.
   g.save();
-  g.globalCompositeOperation='lighter';
-  const neckJoin=g.createLinearGradient(0,540,0,650);
-  neckJoin.addColorStop(0,'rgba(55,205,245,.10)');
-  neckJoin.addColorStop(.55,'rgba(35,185,225,.075)');
-  neckJoin.addColorStop(1,'rgba(25,155,205,0)');
+  g.globalCompositeOperation='source-over';
+  const neckJoin=g.createLinearGradient(0,548,0,690);
+  neckJoin.addColorStop(0,'rgba(3,35,55,.96)');
+  neckJoin.addColorStop(.34,'rgba(3,39,61,.90)');
+  neckJoin.addColorStop(.72,'rgba(3,31,49,.70)');
+  neckJoin.addColorStop(1,'rgba(3,25,41,.10)');
   g.fillStyle=neckJoin;
   g.beginPath();
-  g.moveTo(588,520);
-  g.quadraticCurveTo(620,552,650,568);
-  g.quadraticCurveTo(674,575,688,548);
-  g.quadraticCurveTo(676,610,655,650);
-  g.quadraticCurveTo(610,654,574,625);
-  g.quadraticCurveTo(590,575,588,520);
+  g.moveTo(584,520);
+  g.quadraticCurveTo(625,563,672,572);
+  g.quadraticCurveTo(692,568,706,550);
+  g.quadraticCurveTo(698,605,676,645);
+  g.quadraticCurveTo(692,672,716,690);
+  g.quadraticCurveTo(625,716,535,681);
+  g.quadraticCurveTo(548,646,531,625);
+  g.quadraticCurveTo(548,584,545,558);
+  g.quadraticCurveTo(565,545,584,520);
   g.closePath();
+  g.fill();
+  // Fine edge light follows the jaw-to-neck transition without drawing a hard line.
+  g.globalCompositeOperation='lighter';
+  const joinGlow=g.createLinearGradient(0,558,0,640);
+  joinGlow.addColorStop(0,'rgba(75,220,250,.16)');
+  joinGlow.addColorStop(.55,'rgba(45,190,230,.10)');
+  joinGlow.addColorStop(1,'rgba(25,155,205,0)');
+  g.fillStyle=joinGlow;
   g.fill();
   g.restore();
   put(g,L.scalp);
