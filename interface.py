@@ -567,6 +567,8 @@ class GiaWindow(QMainWindow):
         self._gia_process = psutil.Process(os.getpid())
         self._gia_process.cpu_percent(interval=None)  # prime the first CPU sample
         self._gia_cpu_count = max(1, psutil.cpu_count(logical=True) or 1)
+        self._gia_storage_cached_bytes = 0
+        self._gia_storage_sample_time = 0.0
         self.system_monitor_timer = QTimer(self)
         self.system_monitor_timer.setInterval(2000)
         self.system_monitor_timer.timeout.connect(self.update_system_monitor)
@@ -942,7 +944,11 @@ class GiaWindow(QMainWindow):
             total_memory = psutil.virtual_memory().total
             gia_memory_mb = gia_memory / (1024 ** 2)
             gia_memory_share = (gia_memory / total_memory * 100) if total_memory else 0
-            gia_storage = self.gia_storage_bytes()
+            now = time.monotonic()
+            if now - self._gia_storage_sample_time >= 30 or not self._gia_storage_cached_bytes:
+                self._gia_storage_cached_bytes = self.gia_storage_bytes()
+                self._gia_storage_sample_time = now
+            gia_storage = self._gia_storage_cached_bytes
             storage_mb = gia_storage / (1024 ** 2)
             storage_gb = gia_storage / (1024 ** 3)
 
