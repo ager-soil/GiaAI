@@ -5,12 +5,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hologram avatar</title>
 <style>
-  html,body{margin:0;height:100%;background:#00030a;overflow:hidden}
-  canvas{display:block;width:100vw;height:100vh;height:100dvh}
+  :root{color-scheme:dark;background:transparent}
+  *{box-sizing:border-box}
+  html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent}
+  #avatar-root{position:relative;width:100%;height:100%;min-width:1px;min-height:1px;overflow:hidden;background:transparent}
+  #avatar{display:block;width:100%;height:100%;outline:none}
 </style>
 </head>
 <body>
-<canvas id="avatar" role="img" aria-label="Glowing blue and green hologram bust of a faceless woman with flowing hair"></canvas>
+<main id="avatar-root" aria-label="Gia animated holographic particle avatar">
+<canvas id="avatar" role="img" aria-label="Glowing blue and green hologram bust of a woman with flowing hair"></canvas>
+</main>
 <script>
 /* Hologram avatar. No libraries, no image files: every line is drawn here. */
 const CONFIG = {
@@ -21,8 +26,19 @@ const CONFIG = {
   followPointer: true
 };
 const W = 1200, H = 1312;                       // drawing space
+const root = document.getElementById('avatar-root');
 const view = document.getElementById('avatar'), out = view.getContext('2d');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const giaSignals = {mode:'idle',emotion:'neutral',music:false,musicLevel:0,beat:false,speechLevel:0};
+function refreshGiaMotion(){
+  const base = giaSignals.mode==='thinking'?.72:giaSignals.mode==='speaking'?1.16:giaSignals.mode==='listening'?.9:1;
+  CONFIG.wind = base + giaSignals.musicLevel*.32 + (giaSignals.beat?.12:0);
+  CONFIG.glow = 1 + giaSignals.musicLevel*.12 + giaSignals.speechLevel*.08;
+}
+window.setGiaState = mode => { if(['idle','listening','thinking','speaking'].includes(mode)){giaSignals.mode=mode;refreshGiaMotion();} };
+window.setGiaEmotion = emotion => { if(['neutral','happy','curious','confused','empathetic','excited'].includes(emotion))giaSignals.emotion=emotion; };
+window.setGiaMusic = (active,level,beat) => { giaSignals.music=!!active;giaSignals.musicLevel=giaSignals.music?Math.max(0,Math.min(1,Number(level)||0)):0;giaSignals.beat=!!beat;refreshGiaMotion(); };
+window.setGiaSpeechLevel = level => { giaSignals.speechLevel=Math.max(0,Math.min(1,Number(level)||0));refreshGiaMotion(); };
 
 /* ---------- helpers ---------- */
 let seed = 7;
@@ -275,14 +291,14 @@ function particles(g,time){ g.save(); g.globalCompositeOperation='lighter';
 
 /* ---------- frame ---------- */
 const pointer={x:0,y:0,tx:0,ty:0};
-if (CONFIG.followPointer && !still) addEventListener('pointermove',e=>{ pointer.tx=e.clientX/innerWidth*2-1; pointer.ty=e.clientY/innerHeight*2-1; });
+if (CONFIG.followPointer && !still) root.addEventListener('pointermove',e=>{ const r=root.getBoundingClientRect(); pointer.tx=((e.clientX-r.left)/Math.max(1,r.width))*2-1; pointer.ty=((e.clientY-r.top)/Math.max(1,r.height))*2-1; },{passive:true});
 
 function hairLayer(target,g,list,time){ wipe(g); g.strokeStyle='#fff'; g.globalCompositeOperation='source-over'; strands(g,list,time); tint(g); sheen(g,list,time);
   target.globalCompositeOperation='lighter'; put(target,g); target.globalCompositeOperation='source-over'; }
 
 function render(time) {
   pointer.x+=(pointer.tx-pointer.x)*.05; pointer.y+=(pointer.ty-pointer.y)*.05;
-  const g=L.main, pulse=.93+.07*Math.sin(time*1.1);
+  const g=L.main, pulse=.93+.07*Math.sin(time*1.1)+giaSignals.musicLevel*.10+giaSignals.speechLevel*.05;
   wipe(g);
   rings(g,time,false);
   hairLayer(g,L.hair,[...backHair,...bun],time);
@@ -302,8 +318,10 @@ function render(time) {
   // bloom: shrink, then stretch back
   for (const [small,from] of [[L.b1,g],[L.b2,L.b1],[L.b3,L.b2]]) { wipe(small); put(small,from); }
 
-  const w=view.width,h=view.height,k=Math.min(w/W,h/H),ox=(w-W*k)/2,oy=(h-H*k)/2;
-  out.setTransform(1,0,0,1,0,0); out.globalCompositeOperation='source-over'; out.globalAlpha=1; out.fillStyle='#00030a'; out.fillRect(0,0,w,h);
+  const w=view.width,h=view.height,k=Math.min(w/W,h/H),ox=(w-W*k)/2;
+  const verticalSlack=Math.max(0,h-H*k);
+  const oy=(h-H*k)/2-32*k-Math.min(38*k,verticalSlack*.5);
+  out.setTransform(1,0,0,1,0,0); out.globalCompositeOperation='source-over'; out.globalAlpha=1; out.clearRect(0,0,w,h);
   out.setTransform(k,0,0,k,ox,oy); out.globalCompositeOperation='lighter'; out.imageSmoothingQuality='high';
   blob(out,620,700,760,760,'0,40,85',.16); blob(out,CX,1240,900,130,'0,90,150',.45); blob(out,205,1262,90,45,TEAL,.35); blob(out,985,1258,110,40,GREEN,.3);
   // floor reflection
@@ -318,8 +336,9 @@ function render(time) {
 
 let quality=1;                                  // drops by itself on slow devices
 function build() {
-  const d=Math.min(devicePixelRatio||1,2);
-  view.width=Math.max(1,innerWidth*d); view.height=Math.max(1,innerHeight*d);
+  const d=Math.min(devicePixelRatio||1,1.5);
+  const width=Math.max(1,root.clientWidth),height=Math.max(1,root.clientHeight);
+  view.width=Math.max(1,Math.round(width*d)); view.height=Math.max(1,Math.round(height*d));
   S=Math.max(.35,Math.min(1.25,view.width/W,view.height/H)*quality);
   seed=99;
   L={main:layer(),hair:layer(),crown:layer(),scalp:layer(),b1:layer(300/W/S),b2:layer(120/W/S),b3:layer(48/W/S)};
@@ -329,7 +348,10 @@ function build() {
   const f=g.createLinearGradient(450,100,760,400); f.addColorStop(0,'#031a30'); f.addColorStop(.6,'#021325'); f.addColorStop(1,'#042a4a'); g.fillStyle=f; g.globalAlpha=.88; g.fill(); g.globalAlpha=1;
   g=L.crown; g.strokeStyle='#fff'; strands(g,crown,0); tint(g); sheen(g,crown,0);
 }
-let timer; addEventListener('resize',()=>{ clearTimeout(timer); timer=setTimeout(()=>{ build(); if(still) render(2); },120); });
+let timer;
+function resizeAvatar(){clearTimeout(timer);timer=setTimeout(()=>{build();if(still)render(2);},100);}
+if(typeof ResizeObserver!=='undefined'){new ResizeObserver(resizeAvatar).observe(root);}
+else window.addEventListener('resize',resizeAvatar);
 build();
 if (still) render(2); else {
   let last=0, sum=0, n=0;
