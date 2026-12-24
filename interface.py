@@ -720,6 +720,7 @@ class GiaWindow(QMainWindow):
         top.addWidget(self.model_status_label)
         layout.addLayout(top)
         core_body = QHBoxLayout()
+        core_body.setSpacing(0)
         self.avatar_state = "idle"
         self.avatar_emotion = "neutral"
         self.avatar_page_ready = False
