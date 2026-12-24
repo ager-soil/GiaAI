@@ -1797,6 +1797,10 @@ class GiaWindow(QMainWindow):
         if self.avatar_page_ready:
             self.sync_avatar_state()
             self.avatar_view.page().runJavaScript(
+                "window.setGiaMotionEnabled && window.setGiaMotionEnabled("
+                f"{'true' if getattr(self, 'avatar_motion_enabled', True) else 'false'});"
+            )
+            self.avatar_view.page().runJavaScript(
                 "window.setGiaMusic && window.setGiaMusic("
                 f"{'true' if getattr(self, 'music_active', False) else 'false'}, "
                 f"{getattr(self, 'music_level', 0.0):.4f}, false);"
