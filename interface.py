@@ -957,12 +957,14 @@ class GiaWindow(QMainWindow):
             self.music_active = False
             self.music_level = 0.0
             self.music_started_at = None
+            self.music_analysis_pending = False
             self.music_state_label.setText("MUSIC  ·  PAUSED")
             if getattr(self, "avatar_page_ready", False):
                 self.avatar_view.page().runJavaScript("window.setGiaMusic && window.setGiaMusic(false,0,false);")
         else:
             self.music_monitor = MusicMonitorWorker(self)
             self.music_monitor.music_update.connect(self.on_music_update)
+            self.music_monitor.audio_sample_ready.connect(self.on_music_sample_received)
             self.music_monitor.unavailable.connect(self.on_music_monitor_unavailable)
             self.music_monitor.start()
             self.music_state_label.setText("MUSIC  ·  SCANNING")
