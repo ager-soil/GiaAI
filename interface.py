@@ -1,5 +1,7 @@
 import json
 import os
+import io
+import wave
 import psutil
 import queue
 import re
@@ -105,13 +107,36 @@ def material_icon(name, color="#174D3A", size=24):
 class MusicMonitorWorker(QThread):
     music_update = Signal(bool, float, bool)
     unavailable = Signal(str)
+    audio_sample_ready = Signal(bytes)
+
+    SAMPLE_RATE = 22050
+    SAMPLE_SECONDS = 6
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._stop_event = threading.Event()
+        self._sample_requested = threading.Event()
 
     def stop(self):
         self._stop_event.set()
+
+    def request_sample(self):
+        """Request one short sample; capture is performed by the loopback thread."""
+        self._sample_requested.set()
+
+    def _encode_sample(self, chunks, np):
+        audio = np.concatenate(chunks, axis=0)
+        if audio.ndim > 1:
+            audio = np.mean(audio, axis=1)
+        pcm = np.clip(audio, -1.0, 1.0)
+        pcm = (pcm * 32767).astype(np.int16)
+        output = io.BytesIO()
+        with wave.open(output, "wb") as wav_file:
+            wav_file.setnchannels(1)
+            wav_file.setsampwidth(2)
+            wav_file.setframerate(self.SAMPLE_RATE)
+            wav_file.writeframes(pcm.tobytes())
+        return output.getvalue()
 
     def run(self):
         try:
@@ -132,7 +157,13 @@ class MusicMonitorWorker(QThread):
             envelope = 0.0
             previous_envelope = 0.0
             last_beat = 0.0
-            with loopback.recorder(samplerate=22050, blocksize=2048) as recorder:
+            sample_chunks = None
+            sample_frames = 0
+            target_sample_frames = self.SAMPLE_RATE * self.SAMPLE_SECONDS
+
+            with loopback.recorder(
+                samplerate=self.SAMPLE_RATE, blocksize=2048
+            ) as recorder:
                 while not self._stop_event.is_set():
                     audio = recorder.record(numframes=2048)
                     if audio is None or not len(audio):
@@ -144,16 +175,37 @@ class MusicMonitorWorker(QThread):
                         noise_floor = min(0.012, noise_floor * 0.995 + level * 0.005)
                     threshold = max(0.0018, noise_floor * 2.6)
                     if envelope > threshold:
-                        active_seconds += 2048 / 22050
+                        active_seconds += 2048 / self.SAMPLE_RATE
                         quiet_seconds = 0.0
                     else:
-                        quiet_seconds += 2048 / 22050
+                        quiet_seconds += 2048 / self.SAMPLE_RATE
                         active_seconds = max(0.0, active_seconds - 0.05)
                     if not was_active and active_seconds >= 0.38:
                         was_active = True
                     elif was_active and quiet_seconds >= 1.8:
                         was_active = False
                         active_seconds = 0.0
+                        sample_chunks = None
+                        sample_frames = 0
+
+                    if not was_active:
+                        self._sample_requested.clear()
+                    elif self._sample_requested.is_set() and sample_chunks is None:
+                        self._sample_requested.clear()
+                        sample_chunks = []
+                        sample_frames = 0
+
+                    if was_active and sample_chunks is not None:
+                        sample_chunks.append(audio.copy())
+                        sample_frames += len(audio)
+                        if sample_frames >= target_sample_frames:
+                            try:
+                                sample_bytes = self._encode_sample(sample_chunks, np)
+                                self.audio_sample_ready.emit(sample_bytes)
+                            finally:
+                                sample_chunks = None
+                                sample_frames = 0
+
                     rise = envelope - previous_envelope
                     beat = (was_active and rise > max(0.0012, envelope * 0.22)
                             and now - last_beat > 0.28)
@@ -166,6 +218,23 @@ class MusicMonitorWorker(QThread):
             if not self._stop_event.is_set():
                 self.unavailable.emit(str(error))
 
+
+class MusicAnalysisWorker(QThread):
+    analysis_ready = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, audio_bytes, parent=None):
+        super().__init__(parent)
+        self.audio_bytes = audio_bytes
+
+    def run(self):
+        try:
+            from Gia import analyze_music_audio
+            observation = analyze_music_audio(self.audio_bytes)
+            if observation:
+                self.analysis_ready.emit(observation)
+        except Exception as error:
+            self.failed.emit(str(error))
 
 
 class VibeCommentWorker(QThread):
@@ -588,17 +657,19 @@ class GiaWindow(QMainWindow):
         self.music_active = False
         self.music_level = 0.0
         self.music_started_at = None
-        self.last_vibe_comment_at = 0.0
-        self.vibe_comment_index = 0
+        self.last_music_analysis_at = 0.0
+        self.music_analysis_pending = False
+        self.music_analysis_worker = None
         self.vibe_comment_worker = None
         self.music_enabled = True
         self.music_monitor = MusicMonitorWorker(self)
         self.music_monitor.music_update.connect(self.on_music_update)
+        self.music_monitor.audio_sample_ready.connect(self.on_music_sample_received)
         self.music_monitor.unavailable.connect(self.on_music_monitor_unavailable)
         self.music_monitor.start()
         self.vibe_comment_timer = QTimer(self)
         self.vibe_comment_timer.setInterval(1000)
-        self.vibe_comment_timer.timeout.connect(self.maybe_speak_vibe_comment)
+        self.vibe_comment_timer.timeout.connect(self.maybe_analyze_music)
         self.vibe_comment_timer.start()
         QTimer.singleShot(1200, self.deliver_startup_greeting)
 
@@ -2026,25 +2097,25 @@ class GiaWindow(QMainWindow):
             self.music_state_label.setToolTip(reason)
 
     def on_music_update(self, active, level, beat):
-        # Keep detection flowing; ignore output generated by Gia herself.
         if not getattr(self, "music_enabled", True):
             return
         if self.avatar_state == "speaking" or self.is_recording:
             return
-        if self.vibe_comment_worker is not None and self.vibe_comment_worker.isRunning():
-            return
         self.music_level = level
         if hasattr(self, "music_state_label"):
-            self.music_state_label.setText("MUSIC  ·  VIBING" if active else "MUSIC  ·  SCANNING")
+            self.music_state_label.setText(
+                "MUSIC  ·  VIBING" if active else "MUSIC  ·  SCANNING"
+            )
         if active != self.music_active:
             self.music_active = active
             if active:
                 self.music_started_at = time.monotonic()
-                self.last_vibe_comment_at = self.music_started_at - 90
+                self.last_music_analysis_at = 0.0
                 if hasattr(self, "left_activity_label") and not self.is_worker_running():
-                    self.left_activity_label.setText("Vibing with your music")
+                    self.left_activity_label.setText("Listening to your music")
             else:
                 self.music_started_at = None
+                self.music_analysis_pending = False
                 if hasattr(self, "left_activity_label") and not self.is_worker_running():
                     self.left_activity_label.setText("Waiting for your next instruction")
 
@@ -2055,35 +2126,82 @@ class GiaWindow(QMainWindow):
                 f"{'true' if beat else 'false'});"
             )
 
-    def maybe_speak_vibe_comment(self):
-        if not self.music_active or self.music_started_at is None:
+    def maybe_analyze_music(self):
+        if not self.music_enabled or not self.music_active:
             return
-        if self.is_worker_running() or self.is_recording:
+        if self.music_started_at is None or self.music_analysis_pending:
+            return
+        if self.is_worker_running() or self.is_recording or self.avatar_state == "speaking":
             return
         if self.vibe_comment_worker is not None and self.vibe_comment_worker.isRunning():
             return
+        if (
+            self.music_analysis_worker is not None
+            and self.music_analysis_worker.isRunning()
+        ):
+            return
 
         now = time.monotonic()
-        if now - self.music_started_at < 150:
+        if now - self.music_started_at < 15:
             return
-        if now - self.last_vibe_comment_at < 240:
+        if now - self.last_music_analysis_at < 90:
             return
 
-        remarks = (
-            "This one has a lovely groove, sir.",
-            "I'm catching the rhythm. This track has energy.",
-            "Okay, this beat is hard to ignore.",
-            "Nice choice. I'm vibing along with you.",
-            "That rhythm is pretty infectious."
+        self.last_music_analysis_at = now
+        self.music_analysis_pending = True
+        if hasattr(self, "music_state_label"):
+            self.music_state_label.setText("MUSIC  ·  LISTENING")
+            self.music_state_label.setToolTip(
+                "Capturing a short system-audio sample for Gemini analysis."
+            )
+        self.music_monitor.request_sample()
+
+    def on_music_sample_received(self, audio_bytes):
+        self.music_analysis_pending = False
+        if (
+            not self.music_enabled or not self.music_active
+            or self.is_recording or self.avatar_state == "speaking"
+            or self.is_worker_running()
+        ):
+            return
+
+        self.music_analysis_worker = MusicAnalysisWorker(audio_bytes, self)
+        self.music_analysis_worker.analysis_ready.connect(
+            self.on_music_analysis_ready
         )
-        phrase = remarks[self.vibe_comment_index % len(remarks)]
-        self.vibe_comment_index += 1
-        self.last_vibe_comment_at = now
-        self.vibe_comment_worker = VibeCommentWorker(phrase, self)
+        self.music_analysis_worker.failed.connect(
+            self.on_music_analysis_failed
+        )
+        self.music_analysis_worker.finished.connect(
+            lambda: setattr(self, "music_analysis_worker", None)
+        )
+        if hasattr(self, "music_state_label"):
+            self.music_state_label.setText("MUSIC  ·  ANALYSING")
+        self.music_analysis_worker.start()
+
+    def on_music_analysis_ready(self, observation):
+        if not observation or not self.music_enabled:
+            return
+        if self.is_recording or self.avatar_state == "speaking" or self.is_worker_running():
+            return
+
+        self.music_state_label.setText("MUSIC  ·  VIBING")
+        self.vibe_comment_worker = VibeCommentWorker(observation, self)
         self.vibe_comment_worker.finished.connect(
             lambda: setattr(self, "vibe_comment_worker", None)
         )
+        self.vibe_comment_worker.failed.connect(
+            lambda error: self.music_state_label.setToolTip(error)
+        )
         self.vibe_comment_worker.start()
+
+    def on_music_analysis_failed(self, reason):
+        if hasattr(self, "music_state_label"):
+            self.music_state_label.setText("MUSIC  ·  VIBING")
+            self.music_state_label.setToolTip(
+                "Gemini music analysis failed. It will retry after the cooldown. "
+                + str(reason)
+            )
 
     def set_status(self, status):
         normalized = status.upper()
