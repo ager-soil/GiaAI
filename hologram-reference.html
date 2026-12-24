@@ -287,23 +287,44 @@ function paintBody() {
   rim(g,()=>trace(g,[[500,418],[490,424],[498,440],[510,438]]),[[1.4,.6]],CYAN);
 }
 
-/* ---------- state-reactive floor rings ---------- */
+/* ---------- state-reactive concentric emitter rings ---------- */
 const CX=612, CY=1224;
 function rings(g,time,front){
-  const listening=giaSignals.mode==='listening',speaking=giaSignals.mode==='speaking';
-  if(!listening&&!speaking)return;
-  g.save();g.globalCompositeOperation='lighter';
-  const pulse=.5+.5*Math.sin(time*(listening?1.55:2.25));
-  const speech=Math.max(.12,giaSignals.speechLevel),phase=(time*(speaking?1.05:.62))%1;
-  [[230,15,.42,BLUE],[330,27,.30,CYAN],[430,40,.20,TEAL]].forEach(([rx,ry,a,color],i)=>{
-    const expand=listening?pulse*(8+i*5):pulse*(12+i*8)+speech*(8+i*15);
-    const ripple=speaking?Math.sin(time*4.2-i*.8)*speech*(3+i*2):Math.sin(time*1.2-i*.6)*2;
-    g.strokeStyle=`rgba(${color},${a*(listening?.82:1)*(front?1:.72)})`;
-    g.lineWidth=front?2.1:2.6;g.beginPath();g.ellipse(CX,CY,rx+expand+ripple,ry+expand*.12,0,0,Math.PI*2);g.stroke();
+  const mode=giaSignals.mode;
+  const listening=mode==='listening',thinking=mode==='thinking',speaking=mode==='speaking';
+  const idle=mode==='idle';
+  g.save();
+  g.globalCompositeOperation='lighter';
+  const pulse=.5+.5*Math.sin(time*(speaking?2.25:listening?1.55:thinking?1.05:.72));
+  const speech=Math.max(.12,giaSignals.speechLevel);
+  const phase=(time*(speaking?1.05:listening?.62:thinking?.42:.20))%1;
+  const ringset=[[230,15,.42,BLUE],[330,27,.30,CYAN],[430,40,.20,TEAL]];
+  ringset.forEach(([rx,ry,a,color],i)=>{
+    const expand=idle?pulse*(2+i*1.5):
+      listening?pulse*(8+i*5):
+      thinking?Math.sin(time*1.15-i*.72)*(5+i*3)+pulse*(4+i*2):
+      pulse*(12+i*8)+speech*(8+i*15);
+    const ripple=speaking?Math.sin(time*4.2-i*.8)*speech*(3+i*2):
+      thinking?Math.sin(time*1.7-i*.9)*(4+i*2):
+      Math.sin(time*1.2-i*.6)*(idle?1:2);
+    const alpha=idle?.20:listening?.82:thinking?.62:1;
+    const angle=thinking?Math.sin(time*.55+i*.24)*.025:0;
+    g.strokeStyle=`rgba(${color},${a*alpha*(front?1:.72)})`;
+    g.lineWidth=front?2.1:2.6;
+    g.beginPath();
+    g.ellipse(CX,CY,rx+expand+ripple,ry+expand*.12,angle,0,Math.PI*2);
+    g.stroke();
   });
-  const expansion=phase*(speaking?105:72),alpha=(1-phase)*(speaking?.36:.22);
-  g.strokeStyle=`rgba(${speaking?ICE:CYAN},${alpha})`;g.lineWidth=speaking?2.5:1.7;
-  g.beginPath();g.ellipse(CX,CY,260+expansion,18+expansion*.075,0,0,Math.PI*2);g.stroke();
+  // A travelling ripple appears during active states; idle keeps the emitter calm.
+  if(!idle){
+    const expansion=phase*(speaking?105:thinking?86:72);
+    const alpha=(1-phase)*(speaking?.36:thinking?.28:.22);
+    g.strokeStyle=`rgba(${speaking?ICE:CYAN},${alpha})`;
+    g.lineWidth=speaking?2.5:1.7;
+    g.beginPath();
+    g.ellipse(CX,CY,260+expansion,18+expansion*.075,thinking?Math.sin(time*.5)*.018:0,0,Math.PI*2);
+    g.stroke();
+  }
   g.restore();
 }
 
@@ -318,11 +339,21 @@ function fadeLowerEdge(g){
   g.fillStyle=fade;g.fillRect(0,1070,W,150);g.restore();
 }
 function drawBottomHaze(g,time){
-  // Brighter static grounding light; state animation belongs to the rings, not the shadow.
+  // Soft contact shadow anchors the bust to the emitter without darkening the transparent stage.
+  g.save();
+  g.globalCompositeOperation='source-over';
+  const shadow=g.createRadialGradient(612,1220,18,612,1220,390);
+  shadow.addColorStop(0,'rgba(0,5,14,.48)');
+  shadow.addColorStop(.42,'rgba(0,7,18,.24)');
+  shadow.addColorStop(1,'rgba(0,7,18,0)');
+  g.fillStyle=shadow;
+  g.beginPath();g.ellipse(612,1220,390,34,0,0,Math.PI*2);g.fill();
+  g.restore();
   g.save();g.globalCompositeOperation='lighter';
-  blob(g,612,1178,350,96,CYAN,.25);
-  blob(g,612,1202,270,58,TEAL,.27);
-  blob(g,612,1224,455,42,BLUE,.13);
+  const idlePulse=.94+.06*Math.sin(time*.72);
+  blob(g,612,1178,350,96,CYAN,.25*idlePulse);
+  blob(g,612,1202,270,58,TEAL,.27*idlePulse);
+  blob(g,612,1224,455,42,BLUE,.13*idlePulse);
   g.restore();
 }
 
