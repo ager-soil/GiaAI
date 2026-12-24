@@ -72,6 +72,7 @@ CONVERSATION BOUNDARIES
 
 TEXT_MODEL = "gemini-3.5-flash-lite"
 TRANSCRIPTION_MODEL = "gemini-3.5-transcribe"
+MUSIC_MODEL = "gemini-3.5-flash-lite"
 TTS_MODEL = "gemini-3.8-flash-tts"
 VOICE_NAME = "Sulafat"
 VOICE_STYLE = (
@@ -226,6 +227,64 @@ def transcribe_audio_bytes(audio_bytes):
         )
         transcript = getattr(interaction, "output_text", None) or ""
         return transcript.strip()
+    finally:
+        if uploaded_file is not None:
+            try:
+                get_client().files.delete(name=uploaded_file.name)
+            except Exception:
+                pass
+        if temp_path:
+            try:
+                os.unlink(temp_path)
+            except FileNotFoundError:
+                pass
+
+
+def analyze_music_audio(audio_bytes):
+    """Ask Gemini for one grounded, concise observation about a short audio clip."""
+    if not audio_bytes:
+        raise ValueError("The music sample is empty.")
+
+    temp_path = None
+    uploaded_file = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp_file:
+            temp_file.write(audio_bytes)
+            temp_path = temp_file.name
+
+        api_client = get_client()
+        uploaded_file = api_client.files.upload(file=temp_path)
+        interaction = api_client.interactions.create(
+            model=MUSIC_MODEL,
+            input=[
+                {
+                    "type": "text",
+                    "text": (
+                        "You are Gia, a gentle and observant Indian AI secretary. "
+                        "Listen to this short system-audio sample. If music is clearly "
+                        "audible, give one natural, specific spoken observation about "
+                        "what can actually be heard, such as its broad mood, rhythm, "
+                        "prominent instruments, or broad musical style. Be cautious: "
+                        "do not guess a song title, artist, lyrics, or details you "
+                        "cannot confidently hear. Do not make up instruments or genre. "
+                        "If the sample is not clearly music, or there is nothing useful "
+                        "to say, reply exactly NO_COMMENT. Otherwise return only one "
+                        "short sentence of at most 20 words, with no heading or quotes."
+                    )
+                },
+                {
+                    "type": "audio",
+                    "uri": uploaded_file.uri,
+                    "mime_type": getattr(uploaded_file, "mime_type", None) or "audio/wav"
+                }
+            ]
+        )
+        observation = (
+            getattr(interaction, "output_text", None) or ""
+        ).strip()
+        if not observation or observation.upper() == "NO_COMMENT":
+            return ""
+        return observation
     finally:
         if uploaded_file is not None:
             try:
