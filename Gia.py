@@ -17,6 +17,7 @@ load_dotenv()
 
 API_KEY = os.getenv("GEMINI_API_KEY")
 client = None
+_custom_tts_client = None
 
 
 def get_client():
@@ -37,6 +38,31 @@ def get_client():
         http_options={"api_version": "v1beta", "timeout": 120000}
     )
     return client
+
+
+def get_custom_tts_client():
+    """Create the optional Agent Platform client used only for designed voices."""
+    global _custom_tts_client
+
+    if _custom_tts_client is not None:
+        return _custom_tts_client
+
+    project = os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
+    if not project:
+        raise RuntimeError(
+            "A Google Cloud project is required for Gia's custom voice. "
+            "Set GOOGLE_CLOUD_PROJECT and configure Application Default "
+            "Credentials. Gia will use Sulafat as the fallback."
+        )
+
+    _custom_tts_client = genai.Client(
+        enterprise=True,
+        project=project,
+        location="global",
+        http_options={"api_version": "v1beta1", "timeout": 120000},
+    )
+    return _custom_tts_client
+
 
 GIA = """
 You are Gia, the user's personal AI secretary. Your personality is openly
@@ -568,7 +594,12 @@ def stream_speak(
     for voice_name in voice_candidates:
         audio_started = False
         try:
-            response_stream = get_client().models.generate_content_stream(
+            tts_client = (
+                get_custom_tts_client()
+                if voice_name != FALLBACK_VOICE_NAME
+                else get_client()
+            )
+            response_stream = tts_client.models.generate_content_stream(
                 model=TTS_MODEL,
                 contents=[{
                     "role": "user",
