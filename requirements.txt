@@ -7,5 +7,6 @@ python-dotenv
 PySide6
 PyOpenGL>=3.1.7
 PySide6-WebEngine
+psutil>=5.9.0
 dateparser>=1.2.1
 winotify>=1.1.0
