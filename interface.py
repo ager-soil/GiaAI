@@ -502,6 +502,7 @@ class GiaWindow(QMainWindow):
         self.last_vibe_comment_at = 0.0
         self.vibe_comment_index = 0
         self.vibe_comment_worker = None
+        self.music_enabled = True
         self.music_monitor = MusicMonitorWorker(self)
         self.music_monitor.music_update.connect(self.on_music_update)
         self.music_monitor.unavailable.connect(self.on_music_monitor_unavailable)
@@ -574,7 +575,7 @@ class GiaWindow(QMainWindow):
     # LEFT AND RIGHT JARVIS-STYLE HUD PANELS
     # --------------------------------------------------
 
-    def create_hud_panel(self, title, subtitle):
+    def create_hud_panel(self, title, subtitle, show_heading=True):
         panel = QFrame()
         panel.setObjectName("hudPanel")
         panel.setStyleSheet(f"""
@@ -596,25 +597,24 @@ class GiaWindow(QMainWindow):
         glow.setColor(QColor(35, 205, 177, 34))
         panel.setGraphicsEffect(glow)
 
-        title_label = QLabel(title)
-        title_label.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
-        title_label.setStyleSheet(
-            "color: #8AF5DF; letter-spacing: 1.7px; border: none;"
-        )
-        subtitle_label = QLabel(subtitle)
-        subtitle_label.setFont(QFont("Segoe UI", 8))
-        subtitle_label.setStyleSheet(
-            "color: #A1BAC3; border: none;"
-        )
-        layout.addWidget(title_label)
-        layout.addWidget(subtitle_label)
+        if show_heading:
+            title_label = QLabel(title)
+            title_label.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
+            title_label.setStyleSheet(
+                "color: #8AF5DF; letter-spacing: 1.7px; border: none;"
+            )
+            subtitle_label = QLabel(subtitle)
+            subtitle_label.setFont(QFont("Segoe UI", 8))
+            subtitle_label.setStyleSheet("color: #A1BAC3; border: none;")
+            layout.addWidget(title_label)
+            layout.addWidget(subtitle_label)
 
-        divider = QFrame()
-        divider.setFixedHeight(1)
-        divider.setStyleSheet(
-            f"background: {COLORS['border']}; border: none;"
-        )
-        layout.addWidget(divider)
+            divider = QFrame()
+            divider.setFixedHeight(1)
+            divider.setStyleSheet(
+                f"background: {COLORS['border']}; border: none;"
+            )
+            layout.addWidget(divider)
         return panel, layout
 
     def create_hud_card(self, title, detail, value=None):
@@ -659,10 +659,7 @@ class GiaWindow(QMainWindow):
         return card
 
     def create_left_hud(self):
-        panel, layout = self.create_hud_panel(
-            "SYSTEM OVERVIEW  /  PERSONAL SPACE",
-            "YOUR DESKTOP · QUICK ACCESS · LIVE SESSION"
-        )
+        panel, layout = self.create_hud_panel("", "", show_heading=False)
         self.left_activity_label = QLabel("Standing by")
         self.left_activity_label.setWordWrap(True)
         self.left_activity_label.setFont(QFont("Segoe UI", 9))
@@ -707,20 +704,103 @@ class GiaWindow(QMainWindow):
 
     def create_intelligence_panel(self):
         panel, layout = self.create_hud_panel(
-            "INTELLIGENCE",
-            "CORE SYSTEMS · INTEGRATIONS"
+            "INTELLIGENCE", "LIVE CHARACTER · VOICE · MUSIC CONTROLS"
         )
-        layout.addWidget(self.create_hud_card(
-            "Gia Status", "Assistant core · Reserved for live diagnostics"
-        ))
-        layout.addWidget(self.create_hud_card(
-            "Gemini", "AI engine · Integration controls coming later"
-        ))
-        layout.addWidget(self.create_hud_card(
-            "Voice System", "Speech input and output · Controls coming later"
-        ))
+
+        self.avatar_motion_enabled = True
+        self.motion_status_label = QLabel("Animations are running")
+        self.voice_control_status = QLabel("Voice input is ready")
+        self.music_control_status = QLabel("Music awareness is active")
+        for status in (self.motion_status_label, self.voice_control_status, self.music_control_status):
+            status.setWordWrap(True)
+            status.setStyleSheet("color:#AFC9CD;border:none;font-size:8pt;")
+
+        def make_control(title, description, button_text, callback):
+            card = QFrame()
+            card.setStyleSheet("""
+                QFrame { background:#10232D; border:1px solid #294A56; border-radius:11px; }
+            """)
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(9,7,9,7)
+            card_layout.setSpacing(5)
+            heading = QLabel(title.upper())
+            heading.setStyleSheet("color:#A7D9D5;border:none;font-size:8pt;font-weight:700;letter-spacing:1px;")
+            card_layout.addWidget(heading)
+            card_layout.addWidget(description)
+            button = QPushButton(button_text)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setMinimumHeight(30)
+            button.setStyleSheet("""
+                QPushButton { color:#E4F2F1;background:#17343E;border:1px solid #397A78;border-radius:8px;padding:6px;font-weight:600; }
+                QPushButton:hover { color:#8AF5DF;background:#1B4148;border-color:#65CDB9; }
+            """)
+            button.clicked.connect(callback)
+            card_layout.addWidget(button)
+            return card, button
+
+        motion_card, self.motion_toggle_button = make_control(
+            "Hologram motion", self.motion_status_label, "Pause animations", self.toggle_avatar_motion
+        )
+        voice_card, self.voice_toggle_button = make_control(
+            "Voice input", self.voice_control_status, "Start voice input", self.toggle_voice_from_panel
+        )
+        music_card, self.music_toggle_button = make_control(
+            "Music awareness", self.music_control_status, "Pause music awareness", self.toggle_music_awareness
+        )
+        layout.addWidget(motion_card)
+        layout.addWidget(voice_card)
+        layout.addWidget(music_card)
         layout.addStretch(1)
         return panel
+
+    def toggle_avatar_motion(self):
+        self.avatar_motion_enabled = not self.avatar_motion_enabled
+        enabled = self.avatar_motion_enabled
+        self.motion_toggle_button.setText("Pause animations" if enabled else "Resume animations")
+        self.motion_status_label.setText("Animations are running" if enabled else "Animations are paused")
+        if getattr(self, "avatar_page_ready", False):
+            self.avatar_view.page().runJavaScript(
+                f"window.setGiaMotionEnabled && window.setGiaMotionEnabled({'true' if enabled else 'false'});"
+            )
+
+    def toggle_voice_from_panel(self):
+        self.toggle_voice_recording()
+        self.update_intelligence_controls()
+
+    def toggle_music_awareness(self):
+        enabled = not self.music_enabled
+        if not enabled:
+            self.music_monitor.stop()
+            if self.music_monitor.isRunning():
+                self.music_monitor.wait(1500)
+            if self.music_monitor.isRunning():
+                QMessageBox.warning(self, "Music awareness", "The audio monitor is still closing. Please try again in a moment.")
+                return
+            self.music_active = False
+            self.music_level = 0.0
+            self.music_started_at = None
+            self.music_state_label.setText("MUSIC  ·  PAUSED")
+            if getattr(self, "avatar_page_ready", False):
+                self.avatar_view.page().runJavaScript("window.setGiaMusic && window.setGiaMusic(false,0,false);")
+        else:
+            self.music_monitor = MusicMonitorWorker(self)
+            self.music_monitor.music_update.connect(self.on_music_update)
+            self.music_monitor.unavailable.connect(self.on_music_monitor_unavailable)
+            self.music_monitor.start()
+            self.music_state_label.setText("MUSIC  ·  SCANNING")
+        self.music_enabled = enabled
+        self.music_toggle_button.setText("Pause music awareness" if enabled else "Resume music awareness")
+        self.music_control_status.setText("Music awareness is active" if enabled else "Music awareness is paused")
+
+    def update_intelligence_controls(self):
+        if not hasattr(self, "voice_toggle_button"):
+            return
+        if self.is_recording:
+            self.voice_toggle_button.setText("Stop voice recording")
+            self.voice_control_status.setText("Microphone is recording")
+        else:
+            self.voice_toggle_button.setText("Start voice input")
+            self.voice_control_status.setText("Voice input is ready")
 
     def create_system_metric(self, title, initial_value="—", show_bar=True):
         card = QFrame()
@@ -1785,6 +1865,8 @@ class GiaWindow(QMainWindow):
 
     def on_music_update(self, active, level, beat):
         # Keep detection flowing; ignore output generated by Gia herself.
+        if not getattr(self, "music_enabled", True):
+            return
         if self.avatar_state == "speaking" or self.is_recording:
             return
         if self.vibe_comment_worker is not None and self.vibe_comment_worker.isRunning():
@@ -2066,11 +2148,13 @@ class GiaWindow(QMainWindow):
         self.mic_button.setIcon(material_icon("close", "#FFFFFF", 20))
         self.mic_button.setToolTip("Stop recording")
         self.mic_button.setAccessibleName("Stop recording")
+        self.update_intelligence_controls()
         self.mic_button.setStyleSheet("""
             QToolButton { background-color: #D94B4B; border: none; border-radius: 12px; }
             QToolButton:hover { background-color: #B93636; }
         """)
         self.set_status("Listening")
+        self.update_intelligence_controls()
         self.message_input.setPlaceholderText("Listening… click stop when finished")
 
         self.recording_worker = RecordingWorker()
@@ -2113,6 +2197,7 @@ class GiaWindow(QMainWindow):
         self.mic_button.setIcon(material_icon("mic", COLORS["forest"], 22))
         self.mic_button.setToolTip("Start voice recording")
         self.mic_button.setAccessibleName("Start voice recording")
+        self.update_intelligence_controls()
         self.mic_button.setStyleSheet(f"""
             QToolButton {{
                 background-color: {COLORS['surface_soft']};
