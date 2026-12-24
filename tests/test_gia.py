@@ -31,6 +31,51 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         self.db_patcher.stop()
         self.temp_dir.cleanup()
 
+
+    def test_personality_supports_secretary_and_romantic_conversation(self):
+        instruction = Gia.get_system_instruction().lower()
+        self.assertIn("secretary role", instruction)
+        self.assertIn("organized", instruction)
+        self.assertIn("romance, relationships, and mature conversation", instruction)
+        self.assertIn("girlfriend/boyfriend-style", instruction)
+        self.assertIn("consenting adults", instruction)
+
+    def test_custom_personality_keeps_core_romantic_conversation_range(self):
+        Gia.set_personality_text("Be concise and professional.")
+        instruction = Gia.get_system_instruction().lower()
+        self.assertIn("be concise and professional", instruction)
+        self.assertIn("core conversation range", instruction)
+        self.assertIn("girlfriend/boyfriend-style dialogue", instruction)
+
+    def test_gemini_tts_request_explicitly_selects_sulafat(self):
+        audio_part = SimpleNamespace(
+            inline_data=SimpleNamespace(data=b"\\x00\\x00")
+        )
+        response_chunk = SimpleNamespace(
+            candidates=[SimpleNamespace(
+                content=SimpleNamespace(parts=[audio_part])
+            )]
+        )
+        captured = {}
+
+        def fake_stream(**kwargs):
+            captured.update(kwargs)
+            return iter([response_chunk])
+
+        fake_client = SimpleNamespace(
+            models=SimpleNamespace(generate_content_stream=fake_stream)
+        )
+        output = io.BytesIO()
+
+        with patch.object(Gia, "get_client", return_value=fake_client):
+            Gia.stream_speak("Hello, I am Gia.", audio_output=output)
+
+        self.assertEqual(
+            captured["config"]["speech_config"]["voice_config"]["voice"],
+            "Sulafat",
+        )
+        self.assertEqual(Gia.VOICE_NAME, "Sulafat")
+
     def test_local_memory_round_trip(self):
         Gia.save_memory_message("user", "Hello Gia")
         Gia.save_memory_message("assistant", "Hello sir")
