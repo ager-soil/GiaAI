@@ -385,6 +385,80 @@ class RecordingWorker(QThread):
 # --------------------------------------------------
 
 
+class CharacterControlRail(QFrame):
+    """Lightweight animated connection rail for Gia's character controls."""
+
+    ACCENTS = {
+        "Character profile": "#55E6C1",
+        "Memory": "#63B9F4",
+        "Personality": "#B58AF5",
+    }
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("characterControlRail")
+        self.setMinimumWidth(218)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self._particle_phase = 0.0
+        self._particle_timer = QTimer(self)
+        self._particle_timer.setInterval(40)
+        self._particle_timer.timeout.connect(self._advance_particles)
+        self._particle_timer.start()
+
+    def _advance_particles(self):
+        self._particle_phase = (self._particle_phase + 0.025) % 1.0
+        self.update()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        buttons = [
+            button for button in self.findChildren(QPushButton)
+            if button.text() in self.ACCENTS and button.isVisible()
+        ]
+        if not buttons:
+            return
+
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        centers = [(button, button.geometry().center().y()) for button in buttons]
+        centers.sort(key=lambda item: item[1])
+        spine_x = 12
+        first_y = centers[0][1]
+        last_y = centers[-1][1]
+        middle_y = (first_y + last_y) / 2
+
+        # Shared trunk and short lead pointing from the controls toward Gia.
+        painter.setPen(QPen(QColor("#397C83"), 1.5))
+        painter.drawLine(spine_x, first_y, spine_x, last_y)
+        painter.setPen(QPen(QColor("#55E6C1"), 1.8))
+        painter.drawLine(0, int(middle_y), spine_x, int(middle_y))
+
+        # Three independent colored branches, one for each control.
+        for index, (button, center_y) in enumerate(centers):
+            accent = QColor(self.ACCENTS[button.text()])
+            branch_end = max(spine_x + 8, button.geometry().left() - 8)
+
+            painter.setPen(QPen(QColor(accent.red(), accent.green(), accent.blue(), 165), 1.6))
+            painter.drawLine(spine_x, center_y, branch_end, center_y)
+
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QBrush(accent))
+            painter.drawEllipse(QPointF(spine_x, center_y), 3.0, 3.0)
+            painter.drawEllipse(QPointF(branch_end, center_y), 2.4, 2.4)
+
+            # A small moving particle travels along each branch.
+            progress = (self._particle_phase + index * 0.31) % 1.0
+            particle_x = spine_x + (branch_end - spine_x) * progress
+            painter.setBrush(QBrush(QColor(accent.red(), accent.green(), accent.blue(), 225)))
+            painter.drawEllipse(QPointF(particle_x, center_y), 2.2, 2.2)
+
+        # A subtle pulse on the shared line reinforces the connection to Gia.
+        pulse_y = first_y + (last_y - first_y) * self._particle_phase
+        painter.setBrush(QBrush(QColor("#8AF5DF")))
+        painter.drawEllipse(QPointF(spine_x, pulse_y), 2.0, 2.0)
+        painter.end()
+
+
 # MAIN WINDOW
 # --------------------------------------------------
 
@@ -660,37 +734,42 @@ class GiaWindow(QMainWindow):
             os.path.join(os.path.dirname(os.path.abspath(__file__)), "hologram-avatar.html")
         ))
         core_body.addWidget(self.avatar_view, 5)
-        controls = QVBoxLayout()
-        controls.setSpacing(7)
+        controls = CharacterControlRail()
+        controls_layout = QVBoxLayout(controls)
+        controls_layout.setContentsMargins(30, 0, 2, 0)
+        controls_layout.setSpacing(16)
         hint = QLabel("CHARACTER CONTROLS")
         hint.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
         hint.setStyleSheet("color:#8CA9B2;letter-spacing:1px;border:none;")
-        controls.addWidget(hint)
-        controls.addStretch(1)
+        controls_layout.addWidget(hint)
+        controls_layout.addStretch(1)
         for label, callback in (
             ("Character profile", self.show_character_dialog),
             ("Memory", self.show_memory_dialog),
             ("Personality", self.edit_personality),
         ):
+            accent = CharacterControlRail.ACCENTS[label]
             button = QPushButton(label)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setMinimumHeight(42)
-            button.setStyleSheet("""
-                QPushButton { color:#DDF8F2;background:#122B35;border:1px solid #28505B;
-                    border-radius:10px;padding:9px 10px;text-align:left;font-weight:600; }
-                QPushButton:hover { color:#8AF5DF;background:#193A43;border-color:#4B9C98; }
+            button.setMinimumHeight(46)
+            button.setStyleSheet(f"""
+                QPushButton {{ color:#E4F2F1;background:#10232D;
+                    border:1px solid {accent};border-radius:11px;
+                    padding:10px 11px;text-align:left;font-weight:600; }}
+                QPushButton:hover {{ color:{accent};background:#172F3A;
+                    border:1px solid {accent}; }}
             """)
             button.clicked.connect(callback)
-            controls.addWidget(button)
-        controls.addStretch(1)
+            controls_layout.addWidget(button)
+        controls_layout.addStretch(1)
         self.core_emotion_label = QLabel("MOOD  ·  NEUTRAL")
         self.core_emotion_label.setStyleSheet("color:#78EBD5;border:none;font-size:8pt;")
-        controls.addWidget(self.core_emotion_label)
+        controls_layout.addWidget(self.core_emotion_label)
         self.music_state_label = QLabel("MUSIC  ·  SCANNING")
         self.music_state_label.setStyleSheet("color:#8CA9B2;border:none;font-size:8pt;")
         self.music_state_label.setWordWrap(True)
-        controls.addWidget(self.music_state_label)
-        core_body.addLayout(controls, 2)
+        controls_layout.addWidget(self.music_state_label)
+        core_body.addWidget(controls, 2)
         layout.addLayout(core_body, 1)
         return stage
 
