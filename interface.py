@@ -2334,8 +2334,8 @@ class GiaWindow(QMainWindow):
         self.recording_worker.stop_recording()
         self.mic_button.setEnabled(False)
         self.mic_button.setIcon(material_icon("mic", COLORS["muted"], 20))
-        self.mic_button.setToolTip("Transcribing locally…")
-        self.mic_button.setAccessibleName("Transcribing voice chat locally")
+        self.mic_button.setToolTip("Transcribing with Gemini…")
+        self.mic_button.setAccessibleName("Transcribing voice chat with Gemini")
         self.message_input.setPlaceholderText("Transcribing audio…")
         self.set_status("Transcribing")
 
