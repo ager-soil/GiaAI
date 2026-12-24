@@ -240,6 +240,7 @@ function paintBody() {
   g.restore();
   g.globalCompositeOperation='destination-out';  // base melts into the light
   l=g.createLinearGradient(0,1165,0,1200); l.addColorStop(0,'rgba(0,0,0,0)'); l.addColorStop(1,'rgba(0,0,0,.75)'); g.fillStyle=l; g.fillRect(0,1165,W,60);
+  fadeLowerEdge(bodyFill);
 
   // light lines
   g = bodyLight = layer(); g.globalCompositeOperation='lighter';
@@ -267,6 +268,9 @@ function paintBody() {
   g.save(); g.beginPath(); poly(g,BODY,true); g.clip(); g.fillStyle='#bff4ff';
   for (let i=0;i<150;i++){ g.globalAlpha=rnd()*.55; g.fillRect(290+rnd()*660,690+rnd()*480,1.6,1.6); } g.restore();
 
+  // Fade the torso's lower edge into the surrounding haze.
+  fadeLowerEdge(bodyLight);
+
   // head
   g = faceFill = layer(); g.save(); g.beginPath(); trace(g,FACE,true); g.clip();
   l=g.createLinearGradient(560,250,780,520); l.addColorStop(0,'#021626'); l.addColorStop(.55,'#032a42'); l.addColorStop(1,'#064a74'); g.fillStyle=l; g.fillRect(0,0,W,H);
@@ -283,113 +287,40 @@ function paintBody() {
   rim(g,()=>trace(g,[[500,418],[490,424],[498,440],[510,438]]),[[1.4,.6]],CYAN);
 }
 
-/* ---------- state-reactive concentric hologram rings ---------- */
-const CX=612, CY=680;
-function rings(g, time, front) {
-  const mode=giaSignals.mode;
-  const listening=mode==='listening', thinking=mode==='thinking', speaking=mode==='speaking';
-  const active=listening||thinking||speaking;
-  if(!active) return;
-
-  g.save();
-  g.globalCompositeOperation='lighter';
-  const a0=front?0:Math.PI, a1=front?Math.PI:Math.PI*2;
-  const speed=listening?1.65:thinking?.48:2.1;
-  const base=listening?1.0:thinking?.72:1.12;
-  const speech=Math.max(giaSignals.speechLevel, speaking?.16:0);
-  const pulse=.5+.5*Math.sin(time*speed*2.2);
-  const ringset=[
-    [360,440, .34, BLUE],
-    [405,495, .27, CYAN],
-    [450,550, .20, TEAL]
-  ];
-
-  ringset.forEach(([rx,ry,alpha,color],i)=>{
-    const breathe=listening ? pulse*22 : thinking ? Math.sin(time*.65-i*.7)*7 : pulse*(16+speech*34);
-    const scale=1+breathe/520;
-    const opacity=alpha*base*(front?1:.78)*(thinking?.78:1);
-    g.strokeStyle=`rgba(${color},${opacity})`;
-    g.lineWidth=front?2.2:2.8;
-    g.beginPath();
-    g.ellipse(CX,CY,rx*scale,ry*scale,0,a0,a1);
-    g.stroke();
+/* ---------- state-reactive floor rings ---------- */
+const CX=612, CY=1224;
+function rings(g,time,front){
+  const listening=giaSignals.mode==='listening',speaking=giaSignals.mode==='speaking';
+  if(!listening&&!speaking)return;
+  g.save();g.globalCompositeOperation='lighter';
+  const pulse=.5+.5*Math.sin(time*(listening?1.55:2.25));
+  const speech=Math.max(.12,giaSignals.speechLevel),phase=(time*(speaking?1.05:.62))%1;
+  [[230,15,.42,BLUE],[330,27,.30,CYAN],[430,40,.20,TEAL]].forEach(([rx,ry,a,color],i)=>{
+    const expand=listening?pulse*(8+i*5):pulse*(12+i*8)+speech*(8+i*15);
+    const ripple=speaking?Math.sin(time*4.2-i*.8)*speech*(3+i*2):Math.sin(time*1.2-i*.6)*2;
+    g.strokeStyle=`rgba(${color},${a*(listening?.82:1)*(front?1:.72)})`;
+    g.lineWidth=front?2.1:2.6;g.beginPath();g.ellipse(CX,CY,rx+expand+ripple,ry+expand*.12,0,0,Math.PI*2);g.stroke();
   });
-
-  if(thinking){
-    // A slow orbiting light indicates internal processing.
-    const angle=time*.62;
-    const x=CX+Math.cos(angle)*420, y=CY+Math.sin(angle)*510;
-    blob(g,x,y,13,13,ICE,.72);
-    blob(g,x,y,34,34,CYAN,.16);
-  } else {
-    // Listening waves gently breathe; speech sends stronger outward pulses.
-    const phase=(time*(speaking?1.25:.72))%1;
-    const expansion=speaking ? phase*88+speech*30 : phase*48;
-    const alpha=(1-phase)*(speaking?.42:.24)*(listening?1.2:1);
-    g.strokeStyle=`rgba(${speaking?ICE:CYAN},${alpha})`;
-    g.lineWidth=speaking?2.8:1.8;
-    g.beginPath();
-    g.ellipse(CX,CY,300+expansion,370+expansion,0,a0,a1);
-    g.stroke();
-  }
+  const expansion=phase*(speaking?105:72),alpha=(1-phase)*(speaking?.36:.22);
+  g.strokeStyle=`rgba(${speaking?ICE:CYAN},${alpha})`;g.lineWidth=speaking?2.5:1.7;
+  g.beginPath();g.ellipse(CX,CY,260+expansion,18+expansion*.075,0,0,Math.PI*2);g.stroke();
   g.restore();
 }
 
 /* Ambient background particles intentionally removed: transparent hologram stage. */
 
-/* ---------- base-origin projection system ---------- */
-function drawProjectionBeam(g, time, progress) {
-  const energy=.5+.5*Math.sin(time*2.1);
-  g.save(); g.globalCompositeOperation='lighter';
-  const beam=g.createLinearGradient(0,300,0,1198);
-  beam.addColorStop(0,`rgba(35,190,255,${.026+.012*energy})`);
-  beam.addColorStop(.48,`rgba(35,190,255,${.035+.012*energy})`);
-  beam.addColorStop(.86,`rgba(45,225,245,${.065+.025*energy})`);
-  beam.addColorStop(1,'rgba(85,255,235,.14)');
-  g.fillStyle=beam; g.beginPath();
-  // The projection originates as a narrow column at the emitter,
-  // then fans outward to illuminate the full hologram silhouette.
-  g.moveTo(592,1194);
-  g.lineTo(82,322);
-  g.quadraticCurveTo(612,270,1142,322);
-  g.lineTo(632,1194);
-  g.closePath(); g.fill();
-  for(let i=0;i<7;i++){
-    const phase=(time*(.22+i*.018)+i*.157)%1;
-    const y=1180-phase*790;
-    const spread=(i-3)*Math.pow(phase,1.15)*145;
-    const x=612+spread;
-    g.globalAlpha=Math.sin(phase*Math.PI)*(.12+.08*energy)*(.45+.55*progress);
-    g.strokeStyle=i%2?'#55eaff':'#8affef'; g.lineWidth=i===3?1.5:.8;
-    g.beginPath();
-    g.moveTo(612+(i-3)*2,y+38);
-    g.quadraticCurveTo(612+spread*.42,y+12,x,y);
-    g.stroke();
-  }
-  g.restore();
+/* ---------- soft hologram grounding ---------- */
+function fadeLowerEdge(g){
+  g.save();g.globalCompositeOperation='destination-out';
+  const fade=g.createLinearGradient(0,1080,0,1210);
+  fade.addColorStop(0,'rgba(0,0,0,0)');fade.addColorStop(.35,'rgba(0,0,0,.12)');
+  fade.addColorStop(.72,'rgba(0,0,0,.58)');fade.addColorStop(1,'rgba(0,0,0,1)');
+  g.fillStyle=fade;g.fillRect(0,1070,W,150);g.restore();
 }
-
-function drawProjectionBase(g,time,progress) {
-  const pulse=.82+.18*Math.sin(time*2.4);
-  g.save(); g.globalCompositeOperation='lighter';
-  const halo=g.createRadialGradient(612,1190,8,612,1190,260);
-  halo.addColorStop(0,`rgba(75,255,235,${.20*pulse})`);
-  halo.addColorStop(.34,`rgba(35,205,255,${.12*pulse})`);
-  halo.addColorStop(1,'rgba(20,150,255,0)');
-  g.fillStyle=halo; g.beginPath(); g.ellipse(612,1190,260,46,0,0,Math.PI*2); g.fill();
-  g.strokeStyle=`rgba(105,250,255,${.28+.12*pulse})`; g.lineWidth=1.5;
-  g.beginPath(); g.ellipse(612,1190,190+8*pulse,19+2*pulse,0,0,Math.PI*2); g.stroke();
-  g.strokeStyle='rgba(180,255,250,.48)'; g.lineWidth=1;
-  g.beginPath(); g.ellipse(612,1190,118+5*pulse,10+pulse,0,0,Math.PI*2); g.stroke();
-  if(progress<1){
-    const y=1190-progress*1110, a=(1-progress)*.7;
-    const sweep=g.createLinearGradient(0,y-36,0,y+36);
-    sweep.addColorStop(0,'rgba(80,240,255,0)');
-    sweep.addColorStop(.5,`rgba(145,255,250,${a})`);
-    sweep.addColorStop(1,'rgba(80,240,255,0)');
-    g.fillStyle=sweep; g.fillRect(260,y-36,700,72);
-  }
-  g.restore();
+function drawBottomHaze(g,time){
+  const pulse=.78+.22*Math.sin(time*1.35);g.save();g.globalCompositeOperation='lighter';
+  blob(g,612,1178,300,82,CYAN,.10*pulse);blob(g,612,1202,220,46,TEAL,.12*pulse);
+  blob(g,612,1224,430,34,BLUE,.055*pulse);g.restore();
 }
 
 /* ---------- chest-led breathing ---------- */
@@ -406,7 +337,7 @@ function drawBreathingTorso(g, source, phase) {
 }
 
 function chestBreath(g, phase) {
-  if (giaSignals.mode !== 'idle' || phase <= 0) return;
+  if (phase <= 0) return;
   const expansion = 1 + phase * .075;
   const opacity = .055 + phase * .055;
   g.save();
@@ -445,13 +376,14 @@ function render(time) {
   const projectionProgress = Math.min(1,projectionElapsed/2.8);
   if (!motionEnabled) time = 2;
   pointer.x+=(pointer.tx-pointer.x)*.05; pointer.y+=(pointer.ty-pointer.y)*.05;
-  const idleBreath=giaSignals.mode==='idle'?.5+.5*Math.sin(time*1.25):0;
+  const breathRate=giaSignals.mode==='speaking'?1.55:giaSignals.mode==='listening'?1.12:giaSignals.mode==='thinking'?1.0:1.25;
+  const breathStrength=giaSignals.mode==='speaking'?.62:giaSignals.mode==='listening'?.78:giaSignals.mode==='thinking'?.86:1;
+  const idleBreath=(.5+.5*Math.sin(time*breathRate))*breathStrength;
   const thinkPulse=giaSignals.mode==='thinking'?.018*(.5+.5*Math.sin(time*.72)):0;
   const listenPulse=giaSignals.mode==='listening'?.012*(.5+.5*Math.sin(time*1.8)):0;
   const talkPulse=giaSignals.mode==='speaking'?.012*(.5+.5*Math.sin(time*7.5))*(.25+giaSignals.speechLevel):0;
   const g=L.main, pulse=.94+.04*Math.sin(time*1.1)+giaSignals.musicLevel*.10+giaSignals.speechLevel*.12+thinkPulse+listenPulse+talkPulse;
   wipe(g);
-  drawProjectionBeam(g,time,projectionProgress);
   rings(g,time,false);
   hairLayer(g,L.hair,[...backHair,...bun],time);
   drawBreathingTorso(g,bodyFill,idleBreath);
@@ -465,13 +397,14 @@ function render(time) {
   hairLayer(g,L.hair,frontHair,time);
   // The emitter shadow is drawn in the final screen pass.
   g.globalCompositeOperation='source-over';
+  drawBottomHaze(g,time);
   rings(g,time,true);
   // soft moving scan line
   const sy=(time*95)%1500-100; g.save(); g.globalCompositeOperation='source-atop';
   const s=g.createLinearGradient(0,sy-45,0,sy+45); s.addColorStop(0,'rgba(120,255,240,0)'); s.addColorStop(.5,'rgba(120,255,240,.13)'); s.addColorStop(1,'rgba(120,255,240,0)');
   g.fillStyle=s; g.fillRect(0,sy-45,W,90); g.restore();
 
-  // Reveal the hologram upward from its emitter shadow on startup.
+  // Reveal the hologram gradually with a soft moving fade edge.
   if(projectionProgress<1){
     const revealY=1190-projectionProgress*1260;
     const mask=g.createLinearGradient(0,revealY-28,0,revealY+28);
@@ -496,7 +429,7 @@ function render(time) {
   put(out,g);
   for (const [b,a] of [[L.b1,.17],[L.b2,.17],[L.b3,.2]]) { out.globalAlpha=a*CONFIG.glow; put(out,b); }
   out.globalAlpha=1;
-  drawProjectionBase(out,time,projectionProgress);
+
 }
 
 let quality=1;                                  // drops by itself on slow devices
