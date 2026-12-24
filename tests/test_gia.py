@@ -129,12 +129,13 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
 
         with patch.dict(sys.modules, fake_modules):
             with patch.object(Gia, "CUSTOM_VOICE_NAME", "voice_custom_test"):
-                with patch.object(Gia, "get_client", return_value=fake_client):
-                    Gia.stream_speak(
-                        "Hello, I am Gia.",
-                        audio_output=io.BytesIO(),
-                        style="warm and natural",
-                    )
+                with patch.object(Gia, "get_custom_tts_client", return_value=fake_client):
+                    with patch.object(Gia, "get_client", return_value=fake_client):
+                        Gia.stream_speak(
+                            "Hello, I am Gia.",
+                            audio_output=io.BytesIO(),
+                            style="warm and natural",
+                        )
 
         self.assertEqual(requested_voices, ["voice_custom_test", "Sulafat"])
 
