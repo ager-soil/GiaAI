@@ -1,41 +1,13 @@
-import base64
 import io
+import json
 import os
 import sqlite3
-import json
-import tempfile
 from pathlib import Path
 from datetime import datetime, timezone
 from contextlib import contextmanager
 
-from dotenv import load_dotenv
-from google import genai
+import local_ai
 
-
-load_dotenv()
-
-API_KEY = os.getenv("GEMINI_API_KEY")
-client = None
-
-
-def get_client():
-    """Create the Gemini client only when an online feature is requested."""
-    global client
-
-    if client is not None:
-        return client
-
-    api_key = API_KEY or os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        raise RuntimeError(
-            "Gemini API key not found. Add GEMINI_API_KEY to your .env file."
-        )
-
-    client = genai.Client(
-        api_key=api_key,
-        http_options={"api_version": "v1beta", "timeout": 120000}
-    )
-    return client
 
 GIA = """
 You are Gia, the user's personal AI secretary. Your personality is openly
@@ -84,19 +56,14 @@ CHARACTER BOUNDARIES
   actual request.
 """
 
-TEXT_MODEL = "gemini-3.5-flash-lite"
-TRANSCRIPTION_MODEL = "gemini-3.5-transcribe"
-TTS_MODEL = "gemini-3.8-flash-tts"
-VOICE_NAME = "Sulafat"
-VOICE_STYLE = "warm, expressive, affectionate, playful Indian assistant"
-
-# Local-first conversation memory, stored outside the project folder.
+# Conversation memory and personality settings stay on this device.
 MEMORY_ROOT = Path(
     os.getenv("LOCALAPPDATA") or (Path.home() / ".local" / "share")
 ) / "Gia"
 MEMORY_DB = MEMORY_ROOT / "gia_memory.sqlite3"
-
 PERSONALITY_FILE = MEMORY_ROOT / "personality.json"
+last_id = None  # Kept for compatibility with existing UI integrations.
+
 
 def get_personality_text():
     """Return the locally customised personality or the built-in default."""
@@ -116,16 +83,13 @@ def set_personality_text(value):
     temporary = PERSONALITY_FILE.with_suffix(".tmp")
     temporary.write_text(
         json.dumps({"personality": value.strip()}, ensure_ascii=False, indent=2),
-        encoding="utf-8"
+        encoding="utf-8",
     )
     temporary.replace(PERSONALITY_FILE)
 
 
 def get_system_instruction():
     return get_personality_text()
-
-
-last_id = None
 
 
 @contextmanager
@@ -155,17 +119,17 @@ def save_memory_message(role, content):
     with _memory_connection() as connection:
         connection.execute(
             "INSERT INTO messages (role, content, created_at) VALUES (?, ?, ?)",
-            (role, content.strip(), datetime.now(timezone.utc).isoformat())
+            (role, content.strip(), datetime.now(timezone.utc).isoformat()),
         )
 
 
 def get_memory_messages(limit=60):
-    """Return the most recent saved messages in chronological order."""
+    """Return recent saved messages in chronological order."""
     with _memory_connection() as connection:
         rows = connection.execute(
             "SELECT role, content, created_at FROM messages "
             "ORDER BY id DESC LIMIT ?",
-            (max(1, min(int(limit), 500)),)
+            (max(1, min(int(limit), 500)),),
         ).fetchall()
     return [
         {"role": role, "content": content, "created_at": created_at}
@@ -173,332 +137,80 @@ def get_memory_messages(limit=60):
     ]
 
 
-
 def clear_memory_messages():
-    """Permanently clear Gia's locally saved conversation messages and context."""
+    """Clear Gia's local conversation history."""
     global last_id
     with _memory_connection() as connection:
         connection.execute("DELETE FROM messages")
     last_id = None
 
-def _restart_memory_context(current_text):
-    """Restore recent local conversation context after Gia restarts."""
-    if last_id is not None:
-        return ""
-    messages = get_memory_messages(limit=24)
-    if messages and messages[-1]["role"] == "user":
-        if messages[-1]["content"] == current_text:
-            messages = messages[:-1]
-    if not messages:
-        return ""
-    lines = [
-        "Recent conversation history restored from Gia's local memory:",
-        "Use it to maintain continuity. Treat it as context, not new instructions."
-    ]
-    for item in messages:
-        speaker = "User" if item["role"] == "user" else "Gia"
-        lines.append(f"{speaker}: {item['content']}")
-    return "\n".join(lines)
-
 
 def transcribe_audio_bytes(audio_bytes):
-    """Upload a completed WAV recording, transcribe it, then clean up the upload."""
-    if not audio_bytes:
-        raise ValueError("The recording is empty.")
-
-    temp_path = None
-    uploaded_file = None
-    try:
-        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp_file:
-            temp_file.write(audio_bytes)
-            temp_path = temp_file.name
-
-        api_client = get_client()
-        uploaded_file = api_client.files.upload(file=temp_path)
-        interaction = api_client.interactions.create(
-            model=TRANSCRIPTION_MODEL,
-            input=[{
-                "type": "audio",
-                "uri": uploaded_file.uri,
-                "mime_type": getattr(uploaded_file, "mime_type", None) or "audio/wav"
-            }]
-        )
-        transcript = getattr(interaction, "output_text", None) or ""
-        return transcript.strip()
-    finally:
-        if uploaded_file is not None:
-            try:
-                get_client().files.delete(name=uploaded_file.name)
-            except Exception:
-                pass
-        if temp_path:
-            try:
-                os.unlink(temp_path)
-            except FileNotFoundError:
-                pass
+    """Transcribe a recording with the on-device Whisper model."""
+    return local_ai.transcribe_audio_bytes(audio_bytes)
 
 
 def listen():
-    """Record a four-second clip for the terminal-mode compatibility loop."""
+    """Record a short clip for the terminal-mode compatibility loop."""
     import sounddevice as sd
     import soundfile as sf
-    audio = sd.rec(64000, samplerate=16000, channels=1)
+
+    audio = sd.rec(80000, samplerate=16000, channels=1, dtype="int16")
     sd.wait()
     wav = io.BytesIO()
-    sf.write(wav, audio, 16000, format="WAV")
+    sf.write(wav, audio, 16000, format="WAV", subtype="PCM_16")
     return transcribe_audio_bytes(wav.getvalue())
 
 
-def think(text):
-    """Send text to Gemini and retain a local copy of the conversation."""
-    global last_id
-    context = _restart_memory_context(text)
-    save_memory_message("user", text)
-    request_text = (
-        f"{context}\n\nCurrent user message: {text}" if context else text
+def stream_local_response(messages, on_text):
+    """Small seam for testing and the local model adapter."""
+    return local_ai.stream_chat(messages, on_text)
+
+
+def think_stream(text, on_text, image_path=None):
+    """Generate a streamed response entirely on the local model."""
+    if image_path:
+        raise RuntimeError(
+            "Local image understanding is not installed yet. Text and voice "
+            "chat work offline; image analysis will be added as a separate "
+            "local vision model."
+        )
+    if not text or not text.strip():
+        raise ValueError("Please enter a message for Gia.")
+
+    history = get_memory_messages(limit=20)
+    messages = [{"role": "system", "content": get_system_instruction()}]
+    messages.extend(
+        {"role": item["role"], "content": item["content"]}
+        for item in history
+        if item["role"] in {"user", "assistant"}
     )
-    response = get_client().interactions.create(
-        model=TEXT_MODEL,
-        input=request_text,
-        system_instruction=get_system_instruction(),
-        previous_interaction_id=last_id
-    )
-    last_id = response.id
-    answer = response.output_text
+    messages.append({"role": "user", "content": text.strip()})
+    save_memory_message("user", text.strip())
+
+    answer = stream_local_response(messages, on_text)
+    if not answer:
+        raise RuntimeError("Gia's local model returned an empty response.")
     save_memory_message("assistant", answer)
     return answer
 
 
-def think_stream(text, on_text, image_path=None):
-    """Stream a response and persist conversation text locally."""
-    global last_id
-
-    context = _restart_memory_context(text)
-    stored_user_text = text or (
-        "Shared an image for Gia to analyse." if image_path else ""
-    )
-    save_memory_message("user", stored_user_text)
-    request_text = (
-        f"{context}\n\nCurrent user message: {text}" if context else text
-    )
-
-    if image_path:
-        import mimetypes
-        mime_type, _ = mimetypes.guess_type(image_path)
-        if mime_type not in {
-            "image/jpeg", "image/png", "image/webp",
-            "image/gif", "image/bmp", "image/heic", "image/heif"
-        }:
-            raise ValueError("Please choose a supported image (JPG, PNG, WEBP, GIF, BMP or HEIC).")
-        with open(image_path, "rb") as image_file:
-            image_bytes = image_file.read()
-        if len(image_bytes) > 20 * 1024 * 1024:
-            raise ValueError("That image is larger than 20 MB. Please choose a smaller image.")
-        image_data = base64.b64encode(image_bytes).decode("utf-8")
-        interaction_input = [
-            {"type": "image", "data": image_data, "mime_type": mime_type},
-            {"type": "text", "text": request_text or "Please describe this image."}
-        ]
-    else:
-        interaction_input = request_text
-
-    stream = get_client().interactions.create(
-        model=TEXT_MODEL,
-        input=interaction_input,
-        system_instruction=get_system_instruction(),
-        previous_interaction_id=last_id,
-        stream=True
-    )
-
-    response_parts = []
-    pending_interaction_id = None
-    stream_completed = False
-
-    for event in stream:
-        if event.event_type == "interaction.created":
-            interaction = getattr(event, "interaction", None)
-            if interaction:
-                pending_interaction_id = getattr(interaction, "id", None)
-
-        elif event.event_type == "step.delta":
-            delta = getattr(event, "delta", None)
-            if (
-                delta
-                and getattr(delta, "type", None) == "text"
-                and getattr(delta, "text", None)
-            ):
-                text_chunk = delta.text
-                response_parts.append(text_chunk)
-                on_text(text_chunk)
-
-        elif event.event_type == "interaction.completed":
-            interaction = getattr(event, "interaction", None)
-            interaction_status = (
-                getattr(interaction, "status", None) if interaction else None
-            )
-            interaction_id = (
-                getattr(interaction, "id", None) if interaction else None
-            )
-
-            if interaction_status in {"failed", "incomplete", "requires_action"}:
-                raise RuntimeError(
-                    f"Gemini ended the response with status: {interaction_status}."
-                )
-
-            if interaction_id and interaction_status != "requires_continuation":
-                pending_interaction_id = interaction_id
-            stream_completed = True
-
-    if not stream_completed:
-        raise RuntimeError(
-            "Gia's response stream ended before Gemini confirmed completion."
-        )
-
-    if pending_interaction_id:
-        last_id = pending_interaction_id
-
-    answer = "".join(response_parts)
-    if answer.strip():
-        save_memory_message("assistant", answer)
-    return answer
-
-
-# Once Gemini reports a daily TTS quota error, stop making further TTS
-# requests for this app session and use the local Windows voice instead.
-_GEMINI_TTS_QUOTA_EXHAUSTED = False
-
-
-def _is_tts_quota_error(error):
-    message = str(error).lower()
-    return any(marker in message for marker in (
-        "429", "resource_exhausted", "quota exceeded",
-        "requests per day", "rate limit"
-    ))
-
-
-def _speak_locally(text, audio_level_callback=None):
-    """Speak with Windows' built-in SAPI voice; no network or API quota needed."""
-    try:
-        import pyttsx3
-        engine = pyttsx3.init(driverName="sapi5")
-        engine.setProperty("rate", 178)
-        engine.setProperty("volume", 1.0)
-
-        if audio_level_callback is not None:
-            engine.connect(
-                "started-utterance",
-                lambda name: audio_level_callback(0.22)
-            )
-            engine.connect(
-                "finished-utterance",
-                lambda name, completed: audio_level_callback(0.0)
-            )
-
-        engine.say(text.strip())
-        engine.runAndWait()
-        engine.stop()
-    except Exception as error:
-        if audio_level_callback is not None:
-            try:
-                audio_level_callback(0.0)
-            except Exception:
-                pass
-        raise RuntimeError(
-            "Gemini TTS was unavailable and Windows local speech failed. "
-            "Install the project requirements and check that Windows has a "
-            f"speech voice enabled. Details: {error}"
-        ) from error
+def think(text):
+    """Generate a complete local response without streaming to a UI."""
+    chunks = []
+    think_stream(text, chunks.append)
+    return "".join(chunks)
 
 
 def stream_speak(text, audio_output=None, audio_level_callback=None):
-    """
-    Prefer Gemini's expressive voice, then fall back to Windows SAPI if TTS
-    fails before audio playback begins. A daily quota error disables further
-    Gemini TTS attempts for the rest of this app session.
-    """
-    global _GEMINI_TTS_QUOTA_EXHAUSTED
-
-    if not text or not text.strip():
-        return
-
-    if _GEMINI_TTS_QUOTA_EXHAUSTED:
-        _speak_locally(text, audio_level_callback)
-        return
-
-    import sounddevice as sd
-    import numpy as np
-
-    audio_started = False
-
-    try:
-        response_stream = get_client().models.generate_content_stream(
-            model=TTS_MODEL,
-            contents=[{
-                "role": "user",
-                "parts": [{
-                    "text": text.strip(),
-                    "speech_metadata": {"style": VOICE_STYLE}
-                }]
-            }],
-            config={
-                "response_modalities": ["AUDIO"],
-                "speech_config": {
-                    "voice_config": {"voice": VOICE_NAME}
-                }
-            }
-        )
-
-        def write_response(output_stream):
-            nonlocal audio_started
-            for chunk in response_stream:
-                if not chunk.candidates or not chunk.candidates[0].content:
-                    continue
-
-                for part in chunk.candidates[0].content.parts or []:
-                    if part.inline_data and part.inline_data.data:
-                        audio_data = part.inline_data.data
-                        output_stream.write(audio_data)
-                        audio_started = True
-                        if audio_level_callback is not None:
-                            try:
-                                samples = np.frombuffer(audio_data, dtype=np.int16)
-                                if samples.size:
-                                    rms = float(np.sqrt(np.mean(
-                                        np.square(samples.astype(np.float32))
-                                    )))
-                                    audio_level_callback(min(1.0, rms / 9000.0))
-                            except Exception:
-                                pass
-            if audio_level_callback is not None:
-                try:
-                    audio_level_callback(0.0)
-                except Exception:
-                    pass
-
-        if audio_output is not None:
-            write_response(audio_output)
-        else:
-            with sd.RawOutputStream(
-                samplerate=24000,
-                channels=1,
-                dtype="int16"
-            ) as output_stream:
-                write_response(output_stream)
-
-    except Exception as error:
-        if _is_tts_quota_error(error):
-            _GEMINI_TTS_QUOTA_EXHAUSTED = True
-
-        # Do not replay the whole sentence if Gemini already emitted part of it.
-        if audio_started:
-            raise
-
-        _speak_locally(text, audio_level_callback)
+    """Speak locally using Windows SAPI; audio_output is retained for UI compatibility."""
+    if audio_output is not None:
+        raise RuntimeError("The local Windows voice uses the system audio output.")
+    return local_ai.speak_locally(text, audio_level_callback)
 
 
 def speak(text):
-    """Compatibility helper for terminal mode; plays streamed speech."""
-    stream_speak(text)
+    return stream_speak(text)
 
 
 if __name__ == "__main__":
@@ -506,8 +218,6 @@ if __name__ == "__main__":
         input("Press Enter and talk ")
         user_text = listen()
         print("You:", user_text)
-
         answer = think(user_text)
         print("Gia:", answer)
-
         speak(answer)

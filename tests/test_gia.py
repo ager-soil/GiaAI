@@ -1,111 +1,78 @@
 import os
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import Gia
+from startup import greeting_for_local_time
 
 
-class GiaMemoryAndStreamingTests(unittest.TestCase):
+class GiaMemoryAndLocalAItests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.root = Path(self.temp_dir.name) / "Gia"
         self.root.mkdir()
         self.root_patcher = patch.object(Gia, "MEMORY_ROOT", self.root)
-        self.db_patcher = patch.object(
-            Gia, "MEMORY_DB", self.root / "test_memory.sqlite3"
+        self.db_patcher = patch.object(Gia, "MEMORY_DB", self.root / "test_memory.sqlite3")
+        self.personality_patcher = patch.object(
+            Gia, "PERSONALITY_FILE", self.root / "personality.json"
         )
         self.root_patcher.start()
         self.db_patcher.start()
-        self.previous_last_id = Gia.last_id
-        self.previous_client = Gia.client
+        self.personality_patcher.start()
         Gia.last_id = None
-        Gia.client = None
 
     def tearDown(self):
-        Gia.last_id = self.previous_last_id
-        Gia.client = self.previous_client
         self.root_patcher.stop()
         self.db_patcher.stop()
+        self.personality_patcher.stop()
         self.temp_dir.cleanup()
 
     def test_local_memory_round_trip(self):
         Gia.save_memory_message("user", "Hello Gia")
         Gia.save_memory_message("assistant", "Hello sir")
-
         messages = Gia.get_memory_messages()
-
         self.assertEqual(
             [(item["role"], item["content"]) for item in messages],
             [("user", "Hello Gia"), ("assistant", "Hello sir")],
         )
 
-    def test_memory_import_does_not_require_api_key(self):
-        with patch.object(Gia, "API_KEY", None), patch.dict(
-            os.environ, {"GEMINI_API_KEY": ""}
-        ):
-            with self.assertRaisesRegex(RuntimeError, "Gemini API key not found"):
-                Gia.get_client()
+    def test_local_personality_round_trip(self):
+        Gia.set_personality_text("Be concise and kind.")
+        self.assertEqual(Gia.get_personality_text(), "Be concise and kind.")
 
-        # Local persistence remains usable even when online access is not configured.
-        Gia.save_memory_message("user", "Local memory still works")
-        self.assertEqual(Gia.get_memory_messages()[-1]["content"],
-                         "Local memory still works")
+    def test_streamed_response_uses_local_adapter_and_saves_history(self):
+        emitted = []
+        def fake_response(messages, on_text):
+            self.assertEqual(messages[0]["role"], "system")
+            self.assertEqual(messages[-1], {"role": "user", "content": "hello"})
+            on_text("Hello ")
+            on_text("sir.")
+            return "Hello sir."
 
-    def test_failed_stream_does_not_replace_previous_interaction_id(self):
-        def broken_stream():
-            yield SimpleNamespace(
-                event_type="interaction.created",
-                interaction=SimpleNamespace(id="unfinished-id"),
-            )
-            raise RuntimeError("network interrupted")
-
-        fake_client = SimpleNamespace(
-            interactions=SimpleNamespace(create=lambda **kwargs: broken_stream())
-        )
-        Gia.last_id = "previous-completed-id"
-
-        with patch.object(Gia, "get_client", return_value=fake_client):
-            with self.assertRaisesRegex(RuntimeError, "network interrupted"):
-                Gia.think_stream("hello", lambda chunk: None)
-
-        self.assertEqual(Gia.last_id, "previous-completed-id")
-
-    def test_completed_stream_updates_interaction_and_saves_reply(self):
-        events = [
-            SimpleNamespace(
-                event_type="interaction.created",
-                interaction=SimpleNamespace(id="new-interaction-id"),
-            ),
-            SimpleNamespace(
-                event_type="step.delta",
-                delta=SimpleNamespace(type="text", text="Hello "),
-            ),
-            SimpleNamespace(
-                event_type="step.delta",
-                delta=SimpleNamespace(type="text", text="sir."),
-            ),
-            SimpleNamespace(
-                event_type="interaction.completed",
-                interaction=SimpleNamespace(
-                    id="new-interaction-id", status="completed"
-                ),
-            ),
-        ]
-        fake_client = SimpleNamespace(
-            interactions=SimpleNamespace(create=lambda **kwargs: iter(events))
-        )
-        chunks = []
-
-        with patch.object(Gia, "get_client", return_value=fake_client):
-            answer = Gia.think_stream("hello", chunks.append)
+        with patch.object(Gia, "stream_local_response", side_effect=fake_response):
+            answer = Gia.think_stream("hello", emitted.append)
 
         self.assertEqual(answer, "Hello sir.")
-        self.assertEqual("".join(chunks), answer)
-        self.assertEqual(Gia.last_id, "new-interaction-id")
-        self.assertEqual(Gia.get_memory_messages()[-1]["content"], answer)
+        self.assertEqual("".join(emitted), answer)
+        self.assertEqual(
+            [(m["role"], m["content"]) for m in Gia.get_memory_messages()],
+            [("user", "hello"), ("assistant", "Hello sir.")],
+        )
+
+    def test_image_analysis_is_explicitly_not_sent_to_a_service(self):
+        with self.assertRaisesRegex(RuntimeError, "Local image understanding"):
+            Gia.think_stream("Describe this", lambda _chunk: None, image_path="photo.png")
+        self.assertEqual(Gia.get_memory_messages(), [])
+
+    def test_local_time_greeting(self):
+        self.assertEqual(greeting_for_local_time(datetime(2026, 1, 1, 8)), "Good morning, sir.")
+        self.assertEqual(greeting_for_local_time(datetime(2026, 1, 1, 14)), "Good afternoon, sir.")
+        self.assertEqual(greeting_for_local_time(datetime(2026, 1, 1, 19)), "Good evening, sir.")
+        self.assertEqual(greeting_for_local_time(datetime(2026, 1, 1, 23)), "Good night, sir.")
 
 
 if __name__ == "__main__":
