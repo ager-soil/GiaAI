@@ -316,10 +316,12 @@ function fadeLowerEdge(g){
   g.fillStyle=fade;g.fillRect(0,1070,W,150);g.restore();
 }
 function drawBottomHaze(g,time){
-  // Static grounding haze: state animation belongs to the rings, not the shadow itself.
+  // Brighter static grounding light; state animation belongs to the rings, not the shadow.
   g.save();g.globalCompositeOperation='lighter';
-  blob(g,612,1178,300,82,CYAN,.085);blob(g,612,1202,220,46,TEAL,.10);
-  blob(g,612,1224,430,34,BLUE,.045);g.restore();
+  blob(g,612,1178,330,88,CYAN,.16);
+  blob(g,612,1202,245,52,TEAL,.18);
+  blob(g,612,1224,445,38,BLUE,.085);
+  g.restore();
 }
 
 /* ---------- chest-led breathing ---------- */
