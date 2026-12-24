@@ -17,7 +17,6 @@ load_dotenv()
 
 API_KEY = os.getenv("GEMINI_API_KEY")
 client = None
-_custom_tts_client = None
 
 
 def get_client():
@@ -39,29 +38,6 @@ def get_client():
     )
     return client
 
-
-def get_custom_tts_client():
-    """Create the optional Agent Platform client used only for designed voices."""
-    global _custom_tts_client
-
-    if _custom_tts_client is not None:
-        return _custom_tts_client
-
-    project = os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
-    if not project:
-        raise RuntimeError(
-            "A Google Cloud project is required for Gia's custom voice. "
-            "Set GOOGLE_CLOUD_PROJECT and configure Application Default "
-            "Credentials. Gia will use Sulafat as the fallback."
-        )
-
-    _custom_tts_client = genai.Client(
-        enterprise=True,
-        project=project,
-        location="global",
-        http_options={"api_version": "v1beta1", "timeout": 120000},
-    )
-    return _custom_tts_client
 
 
 GIA = """
@@ -91,6 +67,18 @@ SECRETARY ROLE
   to distract from the task.
 - Never claim to have completed an action, checked something, or remembered
   something unless the available tools or conversation actually support it.
+
+VOICE IDENTITY FOR SPOKEN RESPONSES
+- Gia has one consistent voice: warm, smooth, naturally feminine, and
+  conversational, with a subtle Indian-English accent and a clear soft
+  mid-range tone.
+- Aim for the fluid, emotionally nuanced feel of a polished modern AI
+  companion voice, while keeping Gia's own identity distinct.
+- Use natural connected phrasing, varied sentence lengths, gentle emphasis,
+  and occasional meaningful pauses. Avoid robotic cadence, exaggerated
+  breathiness, sing-song delivery, and commercial-announcer phrasing.
+- Let warmth and expressiveness come from the wording and context, not from
+  constantly sounding romantic or overly sweet.
 
 CONVERSATION STYLE
 - Sound like a natural, expressive Indian AI assistant, not a formal helpdesk.
@@ -138,26 +126,26 @@ CHARACTER BOUNDARIES
 TEXT_MODEL = "gemini-3.5-flash-lite"
 TRANSCRIPTION_MODEL = "gemini-3.5-transcribe"
 TTS_MODEL = "gemini-3.8-flash-tts"
-FALLBACK_VOICE_NAME = "Sulafat"
-CUSTOM_VOICE_NAME = os.getenv("GIA_CUSTOM_VOICE_ID", "").strip()
-VOICE_NAME = CUSTOM_VOICE_NAME or FALLBACK_VOICE_NAME
+VOICE_NAME = "Sulafat"
 VOICE_STYLE = (
-    "warm, natural, conversational Indian English; relaxed pacing, "
-    "gentle emphasis, varied intonation, and an intimate but composed tone"
-)
-GIA_VOICE_DESIGN_DESCRIPTION = (
-    "A distinctly feminine personal AI assistant voice in her late twenties "
-    "to early thirties, with a warm, clear mid-range tone, a subtle natural "
-    "Indian English accent, soft rounded timbre, expressive conversational "
-    "cadence, and confident yet gentle presence. She sounds intelligent, "
-    "approachable, reassuring, and lightly playful, with natural diction "
-    "rather than a theatrical or announcer-like delivery."
+    "A warm, smooth, naturally feminine Indian-English voice with a clear, "
+    "soft mid-range tone. Keep the delivery fluid, intimate yet composed, "
+    "and emotionally expressive without sounding breathy, theatrical, "
+    "overly sweet, or like a polished commercial announcer. Use natural "
+    "conversational rhythm, gentle emphasis, and subtle changes in pitch."
 )
 
 
 def select_speech_style(user_text="", response_text=""):
-    """Choose a restrained, context-aware delivery style for Gia's TTS."""
+    """Choose Gia's expressive delivery while preserving one consistent voice."""
     context = f"{user_text} {response_text}".lower()
+    voice_identity = (
+        "Keep Gia's consistent warm, smooth, naturally feminine Indian-English "
+        "voice: clear soft mid-range tone, fluid conversational rhythm, "
+        "natural connected phrasing, subtle pitch variation, and gentle "
+        "human-like emphasis. Avoid robotic cadence, exaggerated breathiness, "
+        "sing-song delivery, and announcer-style projection. "
+    )
 
     affectionate_terms = (
         "love", "missed you", "miss you", "sweetheart", "darling",
@@ -179,37 +167,34 @@ def select_speech_style(user_text="", response_text=""):
     )
 
     if any(term in context for term in affectionate_terms):
-        return (
-            "warm, affectionate and lightly playful; natural intimate "
-            "conversation, gentle emphasis, relaxed pace"
+        delivery = (
+            "Affectionate and lightly playful, with a relaxed intimate pace, "
+            "soft warmth, delicate emphasis, and a natural smile in the voice."
         )
-    if any(term in context for term in reassuring_terms):
-        return (
-            "gentle, calm and reassuring; unhurried pace, soft emphasis, "
-            "warm conversational delivery"
+    elif any(term in context for term in reassuring_terms):
+        delivery = (
+            "Gentle, calm and reassuring, with an unhurried pace, softer "
+            "volume, patient pauses, and steady comforting warmth."
         )
-    if any(term in context for term in upbeat_terms):
-        return (
-            "bright, genuinely pleased and energetic; expressive but "
-            "natural conversational pacing"
+    elif any(term in context for term in upbeat_terms):
+        delivery = (
+            "Bright, genuinely pleased and lively, with a little lift in "
+            "energy and expressive but believable intonation."
         )
-    if any(term in context for term in professional_terms):
-        return (
-            "clear, composed and confident; natural professional "
-            "conversation, measured pace, precise emphasis"
+    elif any(term in context for term in professional_terms):
+        delivery = (
+            "Composed, clear and confident, with measured pacing, crisp "
+            "articulation, and quiet authority without sounding stiff."
         )
-    return (
-        "warm, friendly and natural; relaxed conversational pace, "
-        "subtle expressive intonation, clear and unforced delivery"
-    )
+    else:
+        delivery = (
+            "Warm, engaging and naturally conversational, with fluid pacing, "
+            "subtle expressive intonation, and an approachable presence."
+        )
+
+    return voice_identity + delivery
 
 
-def get_tts_voice_candidates():
-    """Try the configured Gia voice first, then Sulafat as the Gemini fallback."""
-    primary = CUSTOM_VOICE_NAME or FALLBACK_VOICE_NAME
-    if primary == FALLBACK_VOICE_NAME:
-        return [FALLBACK_VOICE_NAME]
-    return [primary, FALLBACK_VOICE_NAME]
 
 # Local-first conversation memory, stored outside the project folder.
 MEMORY_ROOT = Path(
@@ -570,10 +555,8 @@ def stream_speak(
     text, audio_output=None, audio_level_callback=None, style=None
 ):
     """
-    Stream expressive Gemini speech using Gia's configured voice.
-
-    If a custom Gia voice is configured but unavailable, retry with Sulafat
-    before falling back to the installed female Windows SAPI voice.
+    Stream expressive Gemini speech using Gia's single built-in Sulafat voice.
+    Windows SAPI is used only if Gemini TTS is unavailable.
     """
     global _GEMINI_TTS_QUOTA_EXHAUSTED
 
@@ -588,84 +571,70 @@ def stream_speak(
     import numpy as np
 
     speech_style = style or select_speech_style("", text)
-    voice_candidates = get_tts_voice_candidates()
-    last_error = None
+    audio_started = False
 
-    for voice_name in voice_candidates:
-        audio_started = False
-        try:
-            tts_client = (
-                get_custom_tts_client()
-                if voice_name != FALLBACK_VOICE_NAME
-                else get_client()
-            )
-            response_stream = tts_client.models.generate_content_stream(
-                model=TTS_MODEL,
-                contents=[{
-                    "role": "user",
-                    "parts": [{
-                        "text": text.strip(),
-                        "speech_metadata": {"style": speech_style}
-                    }]
-                }],
-                config={
-                    "response_modalities": ["AUDIO"],
-                    "speech_config": {
-                        "voice_config": {"voice": voice_name}
+    try:
+        response_stream = get_client().models.generate_content_stream(
+            model=TTS_MODEL,
+            contents=[{
+                "role": "user",
+                "parts": [{
+                    "text": text.strip(),
+                    "speech_metadata": {
+                        "style": f"{VOICE_STYLE} {speech_style}"
                     }
+                }]
+            }],
+            config={
+                "response_modalities": ["AUDIO"],
+                "speech_config": {
+                    "voice_config": {"voice": VOICE_NAME}
                 }
-            )
+            }
+        )
 
-            def write_response(output_stream):
-                nonlocal audio_started
-                for chunk in response_stream:
-                    if not chunk.candidates or not chunk.candidates[0].content:
-                        continue
+        def write_response(output_stream):
+            nonlocal audio_started
+            for chunk in response_stream:
+                if not chunk.candidates or not chunk.candidates[0].content:
+                    continue
 
-                    for part in chunk.candidates[0].content.parts or []:
-                        if part.inline_data and part.inline_data.data:
-                            audio_data = part.inline_data.data
-                            output_stream.write(audio_data)
-                            audio_started = True
-                            if audio_level_callback is not None:
-                                try:
-                                    samples = np.frombuffer(audio_data, dtype=np.int16)
-                                    if samples.size:
-                                        rms = float(np.sqrt(np.mean(
-                                            np.square(samples.astype(np.float32))
-                                        )))
-                                        audio_level_callback(min(1.0, rms / 9000.0))
-                                except Exception:
-                                    pass
-                if audio_level_callback is not None:
-                    try:
-                        audio_level_callback(0.0)
-                    except Exception:
-                        pass
+                for part in chunk.candidates[0].content.parts or []:
+                    if part.inline_data and part.inline_data.data:
+                        audio_data = part.inline_data.data
+                        output_stream.write(audio_data)
+                        audio_started = True
+                        if audio_level_callback is not None:
+                            try:
+                                samples = np.frombuffer(audio_data, dtype=np.int16)
+                                if samples.size:
+                                    rms = float(np.sqrt(np.mean(
+                                        np.square(samples.astype(np.float32))
+                                    )))
+                                    audio_level_callback(min(1.0, rms / 9000.0))
+                            except Exception:
+                                pass
+            if audio_level_callback is not None:
+                try:
+                    audio_level_callback(0.0)
+                except Exception:
+                    pass
 
-            if audio_output is not None:
-                write_response(audio_output)
-            else:
-                with sd.RawOutputStream(
-                    samplerate=24000,
-                    channels=1,
-                    dtype="int16"
-                ) as output_stream:
-                    write_response(output_stream)
-            return
+        if audio_output is not None:
+            write_response(audio_output)
+        else:
+            with sd.RawOutputStream(
+                samplerate=24000,
+                channels=1,
+                dtype="int16"
+            ) as output_stream:
+                write_response(output_stream)
 
-        except Exception as error:
-            last_error = error
-            # Never restart a sentence after any audio from it was played.
-            if audio_started:
-                raise
-            # A quota error affects the TTS service, not just this voice.
-            if _is_tts_quota_error(error):
-                break
-            # Otherwise, continue to Sulafat if a custom voice was selected.
-
-    if last_error is not None:
-        if _is_tts_quota_error(last_error):
+    except Exception as error:
+        # Never replay a sentence if Gemini already delivered part of it.
+        if audio_started:
+            raise
+        if _is_tts_quota_error(error):
             _GEMINI_TTS_QUOTA_EXHAUSTED = True
         _speak_locally(text, audio_level_callback)
 
