@@ -106,7 +106,7 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         self.assertIn("professional", professional)
         self.assertIn("reassuring", reassuring)
 
-    def test_custom_voice_failure_retries_with_sulafat(self):
+    def test_tts_uses_only_sulafat_without_google_cloud_configuration(self):
         audio_part = SimpleNamespace(
             inline_data=SimpleNamespace(data=b"\\x00\\x00")
         )
@@ -115,13 +115,10 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
                 content=SimpleNamespace(parts=[audio_part])
             )]
         )
-        requested_voices = []
+        captured = {}
 
         def fake_stream(**kwargs):
-            voice = kwargs["config"]["speech_config"]["voice_config"]["voice"]
-            requested_voices.append(voice)
-            if voice == "voice_custom_test":
-                raise RuntimeError("custom voice is unavailable")
+            captured.update(kwargs)
             return iter([response_chunk])
 
         fake_client = SimpleNamespace(
@@ -133,16 +130,20 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         }
 
         with patch.dict(sys.modules, fake_modules):
-            with patch.object(Gia, "CUSTOM_VOICE_NAME", "voice_custom_test"):
-                with patch.object(Gia, "get_custom_tts_client", return_value=fake_client):
-                    with patch.object(Gia, "get_client", return_value=fake_client):
-                        Gia.stream_speak(
-                            "Hello, I am Gia.",
-                            audio_output=io.BytesIO(),
-                            style="warm and natural",
-                        )
+            with patch.dict(os.environ, {
+                "GOOGLE_CLOUD_PROJECT": "",
+                "GIA_CUSTOM_VOICE_ID": "",
+            }):
+                with patch.object(Gia, "get_client", return_value=fake_client):
+                    Gia.stream_speak(
+                        "Hello, I am Gia.",
+                        audio_output=io.BytesIO(),
+                        style="warm and natural",
+                    )
 
-        self.assertEqual(requested_voices, ["voice_custom_test", "Sulafat"])
+        voice = captured["config"]["speech_config"]["voice_config"]["voice"]
+        self.assertEqual(voice, "Sulafat")
+        self.assertIn("warm, smooth, naturally feminine", captured["contents"][0]["parts"][0]["speech_metadata"]["style"])
 
     def test_local_memory_round_trip(self):
         Gia.save_memory_message("user", "Hello Gia")
