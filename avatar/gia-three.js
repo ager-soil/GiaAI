@@ -10,7 +10,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.0));
 renderer.setSize(root.clientWidth||600,root.clientHeight||600,false);
 renderer.setClearColor(0x00030a,0);renderer.outputEncoding=THREE.sRGBEncoding;root.appendChild(renderer.domElement);
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(34,1,.1,40);camera.position.set(0,.08,12.6);camera.lookAt(0,.08,0);
-const cyan=0x36dfff,ice=0xb9f7ff,teal=0x20f0c0,blue=0x1689e8,green=0x45ff9a;
+const cyan=0x42e8ff,ice=0xd5fbff,teal=0x35f5d0,blue=0x147fc4,green=0x56ffc2;
 const character=new THREE.Group();character.scale.setScalar(0.88);character.position.y=0.08;scene.add(character);
 const bodyGroup=new THREE.Group(),headGroup=new THREE.Group(),hairGroup=new THREE.Group();
 character.add(bodyGroup,headGroup);headGroup.add(hairGroup);headGroup.position.set(0,1.12,.12);hairGroup.position.set(0,0,-.12);
@@ -49,7 +49,7 @@ function connectedPaths(parent,paths,divisions,opacity){
   return lines;
 }
 function createFaceWire(parent){
-  const positions=[],colors=[],step=.029;
+  const positions=[],colors=[],step=.041;
   const lowX=-.55,highX=.55,lowY=-.79,highY=.75;
   const ca=new THREE.Color(0x168fc8),cb=new THREE.Color(0x9afaff);
   function depth(x,y){
@@ -84,7 +84,7 @@ function createFaceWire(parent){
   geometry.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
   geometry.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
   const material=new THREE.LineBasicMaterial({
-    vertexColors:true,transparent:true,opacity:.31,
+    vertexColors:true,transparent:true,opacity:.14,
     blending:THREE.AdditiveBlending,depthWrite:false
   });
   const mesh=new THREE.LineSegments(geometry,material);
@@ -93,17 +93,17 @@ function createFaceWire(parent){
 }
 
 // Particle bust, shoulders and neck — no solid meshes.
-ellipsoid(bodyGroup,7600,1.02,1.48,.43,0,-1.72,0,1001,0x0c7397,0x37e9d8,.017,false);
-ellipsoid(bodyGroup,3600,1.24,.42,.39,0,-.91,.02,1002,0x168fd0,0x5affd1,.017,false);
-ellipsoid(bodyGroup,1700,.25,.48,.25,0,-.19,.08,1003,0x27b9dc,0x8af5ff,.016,false);
+ellipsoid(bodyGroup,11200,1.02,1.48,.43,0,-1.72,0,1001,0x0c7397,0x48f2e5,.013,false);
+ellipsoid(bodyGroup,5600,1.24,.42,.39,0,-.91,.02,1002,0x168fd0,0x68ffe0,.013,false);
+ellipsoid(bodyGroup,2400,.25,.48,.25,0,-.19,.08,1003,0x27b9dc,0x9afaff,.012,false);
 curve(bodyGroup,[[-1.15,-1.02,.12],[-1.08,-1.62,.14],[-.82,-2.25,.16],[0,-3,.18],[.82,-2.25,.16],[1.15,-1.02,.12]],900,.025,1004,cyan,teal,.02);
 curve(bodyGroup,[[-1,-1.25,.18],[-.5,-1.12,.2],[0,-1.25,.22],[.58,-1.48,.2],[1,-1.55,.16]],460,.02,1005,green,cyan,.016);
 // Face silhouette sampled as a curved 3D particle field.
 const outline=[[.277,.78],[.027,.745],[-.164,.391],[-.382,.064],[-.55,-.177],[-.514,-.436],[-.3,-.636],[-.1,-.741],[.082,-.786],[.236,-.714],[.377,-.518],[.473,-.273],[.532,.005],[.555,.345],[.491,.627]];
 function inside(x,y){let ok=false;for(let i=0,j=outline.length-1;i<outline.length;j=i++){const a=outline[i],b=outline[j];if(((a[1]>y)!==(b[1]>y))&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])ok=!ok;}return ok;}
 const fr=rng(0x51a7c3),fp=[],fc=[],fcol=new THREE.Color();let tries=0;
-while(fp.length/3<16000&&tries<200000){tries++;const x=-.57+fr()*1.14,y=-.82+fr()*1.78;if(!inside(x,y))continue;const base=.33+.13*Math.sqrt(Math.max(0,1-(x/.68)**2))*Math.sqrt(Math.max(0,1-(y/1.02)**2));const cheeks=.055*Math.exp(-(((Math.abs(x)-.29)/.16)**2)-(((y+.17)/.23)**2));const nose=.13*Math.exp(-((x/.095)**2)-(((y+.08)/.31)**2));const sockets=-.045*Math.exp(-(((Math.abs(x)-.28)/.13)**2)-(((y-.12)/.105)**2));const z=base+cheeks+nose+sockets;fp.push(x+(fr()-.5)*.012,y+(fr()-.5)*.012,z+(fr()-.5)*.025);fcol.setHSL(y>.35?.53:(fr()>.8?.44:.52),.9,.54+fr()*.22);fc.push(fcol.r,fcol.g,fcol.b);}
-const face=points(fp,fc,.0135,.86);headGroup.add(face.object);const faceParticleMaterial=face.material,faceParticles=face.object;
+while(fp.length/3<23000&&tries<260000){tries++;const x=-.57+fr()*1.14,y=-.82+fr()*1.78;if(!inside(x,y))continue;const base=.33+.13*Math.sqrt(Math.max(0,1-(x/.68)**2))*Math.sqrt(Math.max(0,1-(y/1.02)**2));const cheeks=.055*Math.exp(-(((Math.abs(x)-.29)/.16)**2)-(((y+.17)/.23)**2));const nose=.13*Math.exp(-((x/.095)**2)-(((y+.08)/.31)**2));const sockets=-.045*Math.exp(-(((Math.abs(x)-.28)/.13)**2)-(((y-.12)/.105)**2));const z=base+cheeks+nose+sockets;fp.push(x+(fr()-.5)*.012,y+(fr()-.5)*.012,z+(fr()-.5)*.025);fcol.setHSL(y>.35?.53:(fr()>.8?.44:.52),.9,.54+fr()*.22);fc.push(fcol.r,fcol.g,fcol.b);}
+const face=points(fp,fc,.0105,.82);headGroup.add(face.object);const faceParticleMaterial=face.material,faceParticles=face.object;
 createFaceWire(headGroup);
 const features=new THREE.Group();headGroup.add(features);
 curve(features,[[-.51,.28,.49],[-.37,.33,.53],[-.22,.29,.53]],180,.025,2001,ice,cyan,.018);
@@ -133,8 +133,8 @@ connectedPaths(features,[
 ],48,.78);
 
 // Hair is made from particles too: scalp, bun, long locks and animated filaments.
-ellipsoid(hairGroup,7200,.98,.94,.62,-.04,.67,-.18,3001,0x0876c5,0x35e8d0,.018,true);
-ellipsoid(hairGroup,1800,.42,.31,.3,-.57,1.28,-.2,3002,0x168fe0,0x54f5c7,.018,true);
+ellipsoid(hairGroup,10500,.98,.94,.62,-.04,.67,-.18,3001,0x0876c5,0x42f2df,.014,true);
+ellipsoid(hairGroup,2800,.42,.31,.3,-.57,1.28,-.2,3002,0x168fe0,0x64f9d5,.014,true);
 const locks=[
 [[-.55,.86,-.15],[-.95,.38,-.05],[-1.22,-.2,.02],[-1.32,-.92,.08],[-.95,-1.38,.08]],
 [[-.72,.78,-.12],[-1.1,.28,-.02],[-1.45,-.2,.03],[-1.42,-.82,.08],[-1.02,-1.12,.1]],
@@ -147,18 +147,28 @@ const locks=[
 [[-.7,1.12,-.22],[-.9,1.55,-.16],[-.45,1.82,-.1],[.08,1.78,-.04],[.48,1.35,.04]],
 [[-.3,1.38,-.24],[.02,1.8,-.2],[.48,1.86,-.12],[.82,1.48,-.06],[.92,1,.04]],
 [[.18,1.28,-.24],[.58,1.65,-.18],[.95,1.58,-.1],[1.12,1.08,-.02],[1.04,.68,.08]]
-];locks.forEach((c,i)=>curve(hairGroup,c,520,.065,3100+i,i%3===0?green:blue,teal,.018));
+];locks.forEach((c,i)=>curve(hairGroup,c,720,.052,3100+i,i%3===0?green:blue,teal,.013));
 connectedPaths(hairGroup,locks.map((c,i)=>({
   points:c,a:i%3===0?0x45ff9a:0x1689e8,b:0x54f5d0
 })),56,.42);
 
-const strandCount=140,samples=16,strandPos=new Float32Array(strandCount*samples*3),strandCol=new Float32Array(strandPos.length),strandDefs=[];
+const strandCount=180,samples=18,strandPos=new Float32Array(strandCount*samples*3),strandCol=new Float32Array(strandPos.length),strandDefs=[];
 for(let i=0;i<strandCount;i++){const side=i<50?-1:1,t=(i%50)/49,c=new THREE.Color(i%4===0?green:blue);strandDefs.push({x0:side*(.28+t*.55),y0:1.18-t*.42,x1:side*(.72+t*.72),y1:-.68-t*.72,bend:side*(.18+Math.sin(i*1.71)*.18),z:-.1+(i%7)*.035,phase:i*1.618,sway:.025+(i%5)*.009});for(let j=0;j<samples;j++){const k=(i*samples+j)*3;strandCol[k]=c.r;strandCol[k+1]=c.g;strandCol[k+2]=c.b;}}
-const strandCloud=points(strandPos,strandCol,.0115,.62);hairGroup.add(strandCloud.object);
+const strandCloud=points(strandPos,strandCol,.009,.58);hairGroup.add(strandCloud.object);
+// A restrained halo of fine particles gives the figure depth without a solid glow shell.
+{
+  const r=rng(0x71a9d3),p=[],c=[],ca=new THREE.Color(0x1a9dc9),cb=new THREE.Color(0x55ffe0);
+  for(let i=0;i<1150;i++){
+    const a=r()*Math.PI*2,rad=.92+r()*.58,y=(r()-.5)*2.7;
+    p.push(Math.cos(a)*rad,y+.35,Math.sin(a)*.32-.72);
+    const q=ca.clone().lerp(cb,r()*.5);c.push(q.r,q.g,q.b);
+  }
+  const halo=points(p,c,.0085,.23);character.add(halo.object);
+}
 const orbitGroup=new THREE.Group();character.add(orbitGroup);
 function ring(radius,tube,color,opacity){const g=new THREE.TorusGeometry(radius,tube,4,96),m=new THREE.MeshBasicMaterial({color,transparent:true,opacity,blending:THREE.AdditiveBlending,depthWrite:false});return new THREE.Mesh(g,m);}
 const ringA=ring(1.72,.006,0x29d7ee,.3),ringB=ring(1.92,.004,0x35f3a5,.22);ringA.rotation.x=1.18;ringB.rotation.x=1.42;ringA.position.y=ringB.position.y=-.55;orbitGroup.add(ringA,ringB);
-const ambient=ellipsoid(character,90,1.7,1.5,.18,0,-.4,-.35,4001,cyan,teal,.018,false);
+const ambient=ellipsoid(character,420,1.72,1.58,.2,0,-.4,-.38,4001,cyan,teal,.011,false);
 const state={mode:"idle",emotion:"neutral",music:false,musicLevel:0,beat:false,speechLevel:0,pointerX:0,pointerY:0};
 window.setGiaState=v=>{if(["idle","listening","thinking","speaking"].includes(v))state.mode=v;};
 window.setGiaEmotion=v=>{if(["neutral","happy","curious","confused","empathetic","excited"].includes(v))state.emotion=v;};
@@ -183,7 +193,7 @@ mouth.scale.y+=(1+speech*.85-mouth.scale.y)*Math.min(1,dt*14);
 mouth.scale.x+=(1+speech*.12-mouth.scale.x)*Math.min(1,dt*10);
 eyeL.scale.set(1,state.emotion==="happy"||state.emotion==="excited"?1.12:1,1);
 eyeR.scale.copy(eyeL.scale);
-faceParticleMaterial.opacity=.72+Math.sin(t*1.8)*.055+listening*.06;
+faceParticleMaterial.opacity=.76+Math.sin(t*1.8)*.035+listening*.07;
 faceParticles.scale.set(1+music*.008,1+music*.012,1);
 hairGroup.rotation.z+=(Math.sin(t*.55)*.018+music*.035+(state.beat ? .018 : 0)-hairGroup.rotation.z)*Math.min(1,dt*3);
 const attr=strandCloud.geometry.attributes.position.array;
