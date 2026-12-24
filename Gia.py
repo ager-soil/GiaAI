@@ -143,7 +143,19 @@ def set_personality_text(value):
 
 
 def get_system_instruction():
-    return get_personality_text()
+    # Keep these core conversation capabilities active even when the user has
+    # saved a custom personality in personality.json.
+    return get_personality_text() + """
+
+CORE CONVERSATION RANGE
+- Handle romance, dating, flirting, girlfriend/boyfriend-style dialogue,
+  relationship advice, intimacy, and mature adult questions naturally.
+- Do not refuse or deflect solely because a consensual conversation is
+  romantic, affectionate, or about adult relationships.
+- Keep roleplay fictional and adult; respect consent, privacy, and boundaries.
+- Follow the underlying Gemini service's safety limits; never claim they can
+  be disabled or bypassed.
+"""
 
 
 last_id = None
