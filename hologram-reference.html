@@ -28,7 +28,9 @@ const CONFIG = {
 const W = 1200, H = 1312;                       // drawing space
 const root = document.getElementById('avatar-root');
 const view = document.getElementById('avatar'), out = view.getContext('2d');
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Gia's motion is controlled by the in-app character controls, not the OS preference.
+let motionEnabled = true;
+window.setGiaMotionEnabled = enabled => { motionEnabled = !!enabled; if (!motionEnabled) render(2); };
 const giaSignals = {mode:'idle',emotion:'neutral',music:false,musicLevel:0,beat:false,speechLevel:0};
 function refreshGiaMotion(){
   const base = giaSignals.mode==='thinking'?.58:giaSignals.mode==='speaking'?1.28:giaSignals.mode==='listening'?.92:.82;
@@ -306,12 +308,13 @@ function particles(g,time){ g.save(); g.globalCompositeOperation='lighter';
 
 /* ---------- frame ---------- */
 const pointer={x:0,y:0,tx:0,ty:0};
-if (CONFIG.followPointer && !still) root.addEventListener('pointermove',e=>{ const r=root.getBoundingClientRect(); pointer.tx=((e.clientX-r.left)/Math.max(1,r.width))*2-1; pointer.ty=((e.clientY-r.top)/Math.max(1,r.height))*2-1; },{passive:true});
+if (CONFIG.followPointer) root.addEventListener('pointermove',e=>{ const r=root.getBoundingClientRect(); pointer.tx=((e.clientX-r.left)/Math.max(1,r.width))*2-1; pointer.ty=((e.clientY-r.top)/Math.max(1,r.height))*2-1; },{passive:true});
 
 function hairLayer(target,g,list,time){ wipe(g); g.strokeStyle='#fff'; g.globalCompositeOperation='source-over'; strands(g,list,time); tint(g); sheen(g,list,time);
   target.globalCompositeOperation='lighter'; put(target,g); target.globalCompositeOperation='source-over'; }
 
 function render(time) {
+  if (!motionEnabled) time = 2;
   pointer.x+=(pointer.tx-pointer.x)*.05; pointer.y+=(pointer.ty-pointer.y)*.05;
   const idleBreath=giaSignals.mode==='idle'?.009*Math.sin(time*1.35):0;
   const thinkPulse=giaSignals.mode==='thinking'?.035*(.5+.5*Math.sin(time*.72)):0;
@@ -370,18 +373,16 @@ function build() {
   g=L.crown; g.strokeStyle='#fff'; strands(g,crown,0); tint(g); sheen(g,crown,0);
 }
 let timer;
-function resizeAvatar(){clearTimeout(timer);timer=setTimeout(()=>{build();if(still)render(2);},100);}
+function resizeAvatar(){clearTimeout(timer);timer=setTimeout(()=>{build();if(!motionEnabled)render(2);},100);}
 if(typeof ResizeObserver!=='undefined'){new ResizeObserver(resizeAvatar).observe(root);}
 else window.addEventListener('resize',resizeAvatar);
 build();
-if (still) render(2); else {
-  let last=0, sum=0, n=0;
-  requestAnimationFrame(function loop(t){
-    const dt=t-last; last=t;
-    if (dt<500) { sum+=dt; if (++n===45) { if (sum/n>30 && quality>.5) { quality*=.75; build(); } sum=n=0; } }
-    render(t/1000); requestAnimationFrame(loop);
-  });
-}
+let last=0, sum=0, n=0;
+requestAnimationFrame(function loop(t){
+  const dt=t-last; last=t;
+  if (dt<500) { sum+=dt; if (++n===45) { if (sum/n>30 && quality>.5) { quality*=.75; build(); } sum=n=0; } }
+  render(t/1000); requestAnimationFrame(loop);
+});
 </script>
 </body>
 </html>
