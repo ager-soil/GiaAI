@@ -2487,6 +2487,15 @@ class GiaWindow(QMainWindow):
 # --------------------------------------------------
 
 if __name__ == "__main__":
+    # Packaged builds start with Windows after installation. Source runs stay
+    # manual so a moving development checkout is never written into Startup.
+    if getattr(sys, "frozen", False):
+        try:
+            from startup import ensure_packaged_windows_startup_entry
+            ensure_packaged_windows_startup_entry()
+        except Exception:
+            pass
+
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
 

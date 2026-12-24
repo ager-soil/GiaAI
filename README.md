@@ -11,7 +11,7 @@
 - **Local memory:** SQLite under `%LOCALAPPDATA%\\Gia\\gia_memory.sqlite3`.
 - **Personality settings:** Local JSON file under `%LOCALAPPDATA%\\Gia\\personality.json`.
 - **Music awareness:** Windows WASAPI loopback through SoundCard. It analyses system playback locally and does not capture the physical microphone.
-- **Startup greeting:** Gia greets once each time the desktop app launches, using the computer's local clock.
+- **Startup greeting:** Gia greets once each time the desktop app launches, using the computer's local clock. The packaged Windows build registers itself in the user's Startup folder so Gia launches at sign-in; source checkouts remain manual.
 - **3D assets:** Three.js is bundled locally in `vendor/`; no CDN is needed for the bundled renderer.
 
 ## First-run model setup
