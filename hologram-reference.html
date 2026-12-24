@@ -277,10 +277,14 @@ function paintBody() {
   for (let i=-6;i<=6;i++){ const k=i/6, x=682+Math.sin(k*1.5)*118; g.globalAlpha=.17; g.beginPath(); g.moveTo(700+k*70,205); g.quadraticCurveTo(x+k*26,370,672+k*62,570); g.stroke(); }
   for (let i=0;i<12;i++){ const y=235+i*28; g.globalAlpha=.15; g.beginPath(); g.moveTo(520,y+(i-4)*2); g.quadraticCurveTo(665,y+(i-3)*5,790,y-8); g.stroke(); }
   g.fillStyle='#c8fbff'; for(let i=0;i<34;i++){ g.globalAlpha=rnd()*.6; g.fillRect(550+rnd()*215,240+rnd()*290,1.7,1.7); }
-  g.globalAlpha=1; rim(g,()=>trace(g,FACE,true),SOFT,'35,170,235',.42); g.restore();
+  // The jawline fades into the neck instead of forming a bright, separate head outline.
+  g.globalAlpha=1;
+  rim(g,()=>trace(g,FACE.slice(0,7)),SOFT,'35,170,235',.34);
+  rim(g,()=>trace(g,[...FACE.slice(9),FACE[0]]),SOFT,'35,170,235',.34);
+  g.restore();
   g.globalCompositeOperation='lighter';
-  rim(g,()=>trace(g,FACE.slice(4,14)),[[10,.12],[5.5,.3],[3,.8],[1.4,.9]],'95,220,255');
-  rim(g,()=>trace(g,FACE.slice(5,11)),[[2.2,.75]],ICE);
+  rim(g,()=>trace(g,FACE.slice(4,7)),[[8,.08],[3,.22],[1.4,.5]],'95,220,255');
+  rim(g,()=>trace(g,[...FACE.slice(9,14),FACE[0]]),[[8,.08],[3,.22],[1.4,.5]],'95,220,255');
   rim(g,()=>trace(g,[[492,405],[474,410],[480,436],[500,453],[516,448]]),[[6,.15],[2,.7]],CYAN);
   rim(g,()=>trace(g,[[500,418],[490,424],[498,440],[510,438]]),[[1.4,.6]],CYAN);
 }
@@ -438,35 +442,22 @@ function render(time) {
   g.globalCompositeOperation='source-over';
   chestBreath(g,idleBreath);
   put(g,faceFill);
-  // Join the underside of the jaw to the neck as one continuous holographic surface.
-  // This bridge overlaps the face edge and the neck beneath it, hiding the visible seam.
+  // No separate neck patch: the neck remains part of the continuous bust silhouette.
+  // A soft under-jaw shadow blends the chin into the front of the neck.
   g.save();
   g.globalCompositeOperation='source-over';
-  const neckJoin=g.createLinearGradient(0,548,0,690);
-  neckJoin.addColorStop(0,'rgba(3,35,55,.96)');
-  neckJoin.addColorStop(.34,'rgba(3,39,61,.90)');
-  neckJoin.addColorStop(.72,'rgba(3,31,49,.70)');
-  neckJoin.addColorStop(1,'rgba(3,25,41,.10)');
-  g.fillStyle=neckJoin;
+  const underJaw=g.createLinearGradient(0,558,0,622);
+  underJaw.addColorStop(0,'rgba(1,12,24,.20)');
+  underJaw.addColorStop(.42,'rgba(2,25,40,.11)');
+  underJaw.addColorStop(1,'rgba(2,25,40,0)');
+  g.fillStyle=underJaw;
   g.beginPath();
-  g.moveTo(584,520);
-  g.quadraticCurveTo(625,563,672,572);
-  g.quadraticCurveTo(692,568,706,550);
-  g.quadraticCurveTo(698,605,676,645);
-  g.quadraticCurveTo(692,672,716,690);
-  g.quadraticCurveTo(625,716,535,681);
-  g.quadraticCurveTo(548,646,531,625);
-  g.quadraticCurveTo(548,584,545,558);
-  g.quadraticCurveTo(565,545,584,520);
+  g.moveTo(590,548);
+  g.quadraticCurveTo(630,579,672,582);
+  g.quadraticCurveTo(690,575,704,556);
+  g.quadraticCurveTo(692,598,660,610);
+  g.quadraticCurveTo(620,612,590,578);
   g.closePath();
-  g.fill();
-  // Fine edge light follows the jaw-to-neck transition without drawing a hard line.
-  g.globalCompositeOperation='lighter';
-  const joinGlow=g.createLinearGradient(0,558,0,640);
-  joinGlow.addColorStop(0,'rgba(75,220,250,.16)');
-  joinGlow.addColorStop(.55,'rgba(45,190,230,.10)');
-  joinGlow.addColorStop(1,'rgba(25,155,205,0)');
-  g.fillStyle=joinGlow;
   g.fill();
   g.restore();
   put(g,L.scalp);
