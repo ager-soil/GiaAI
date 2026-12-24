@@ -2183,12 +2183,17 @@ class GiaWindow(QMainWindow):
         self.music_analysis_worker.start()
 
     def on_music_analysis_ready(self, observation):
-        if not observation or not self.music_enabled:
+        if not self.music_enabled:
+            return
+        if hasattr(self, "music_state_label"):
+            self.music_state_label.setText(
+                "MUSIC  ·  VIBING" if self.music_active else "MUSIC  ·  SCANNING"
+            )
+        if not observation:
             return
         if self.is_recording or self.avatar_state == "speaking" or self.is_worker_running():
             return
 
-        self.music_state_label.setText("MUSIC  ·  VIBING")
         self.vibe_comment_worker = VibeCommentWorker(observation, self)
         self.vibe_comment_worker.finished.connect(
             lambda: setattr(self, "vibe_comment_worker", None)
