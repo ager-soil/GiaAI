@@ -83,7 +83,7 @@ const BLUE='22,130,220', CYAN='50,215,255', TEAL='20,230,205', GREEN='40,255,125
 // Front-facing facial silhouette, centered over the neck and shoulders.
 const FACE = [[650,205],[704,213],[746,248],[768,302],[774,365],[762,425],[738,480],[700,526],[650,552],[600,526],[562,480],[538,425],[526,365],[532,302],[554,248],[596,213]];
 // Slightly lengthen the lower neck/torso silhouette while keeping the head unchanged.
-const elongateSpine = points => points.map(([x,y]) => [x, y > 560 ? 560 + (y - 560) * 1.055 : y]);
+const elongateSpine = points => points.map(([x,y]) => [x, y > 560 ? 560 + (y - 560) * 1.085 : y]);
 const BODY_L = elongateSpine([[534,440],[546,520],[545,580],[531,625],[497,660],[430,690],[352,706],[308,738],[288,790],[272,850],[258,943]]);
 const BODY_L2 = elongateSpine([[258,943],[315,985],[380,1030],[412,1080],[442,1135],[470,1194]]);
 const BODY_R = elongateSpine([[806,1194],[832,1155],[885,1104],[938,1062],[964,1010],[966,955],[941,908],[942,850],[932,795],[906,752],[850,727],[765,716],[704,690],[676,645],[671,558]]);
@@ -364,6 +364,18 @@ function rings(g, time, front) {
 /* Ambient background particles intentionally removed: transparent hologram stage. */
 
 /* ---------- chest-led breathing ---------- */
+function drawBreathingTorso(g, source, phase) {
+  // Deform only the bust and upper torso; keep the head, hair and lower silhouette still.
+  g.save();
+  g.beginPath(); poly(g, BODY, true); g.clip();
+  g.beginPath(); g.rect(0, 620, W, 430); g.clip();
+  g.translate(620, 810);
+  g.scale(1 + phase * .014, 1 + phase * .038);
+  g.translate(-620, -810);
+  put(g, source);
+  g.restore();
+}
+
 function chestBreath(g, phase) {
   if (giaSignals.mode !== 'idle' || phase <= 0) return;
   const expansion = 1 + phase * .075;
@@ -408,8 +420,10 @@ function render(time) {
   wipe(g);
   rings(g,time,false);
   hairLayer(g,L.hair,[...backHair,...bun],time);
-  put(g,bodyFill);
-  g.globalCompositeOperation='lighter'; g.globalAlpha=pulse; put(g,bodyLight); g.globalAlpha=1; g.globalCompositeOperation='source-over';
+  drawBreathingTorso(g,bodyFill,idleBreath);
+  g.globalCompositeOperation='lighter'; g.globalAlpha=pulse;
+  drawBreathingTorso(g,bodyLight,idleBreath);
+  g.globalAlpha=1; g.globalCompositeOperation='source-over';
   chestBreath(g,idleBreath);
   put(g,faceFill);
   put(g,L.scalp);
@@ -425,7 +439,7 @@ function render(time) {
   // bloom: shrink, then stretch back
   for (const [small,from] of [[L.b1,g],[L.b2,L.b1],[L.b3,L.b2]]) { wipe(small); put(small,from); }
 
-  const w=view.width,h=view.height,k=Math.min(w/W,h/H),ox=(w-W*k)/2-28*k;
+  const w=view.width,h=view.height,k=Math.min(w/W,h/H),ox=(w-W*k)/2;
   const verticalSlack=Math.max(0,h-H*k);
   const oy=(h-H*k)/2-32*k-Math.min(38*k,verticalSlack*.5);
   out.setTransform(1,0,0,1,0,0); out.globalCompositeOperation='source-over'; out.globalAlpha=1; out.clearRect(0,0,w,h);
