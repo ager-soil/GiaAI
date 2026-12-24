@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hologram avatar</title>
+<style>
+  html,body{margin:0;height:100%;background:#00030a;overflow:hidden}
+  canvas{display:block;width:100vw;height:100vh;height:100dvh}
+</style>
+</head>
+<body>
+<canvas id="avatar" role="img" aria-label="Glowing blue and green hologram bust of a faceless woman with flowing hair"></canvas>
+<script>
+/* Hologram avatar. No libraries, no image files: every line is drawn here. */
+const CONFIG = {
+  wind: 1,          // hair movement: 0 = still, 2 = strong
+  glow: 1,          // bloom strength
+  hair: 1,          // strand count multiplier (lower it on slow devices)
+  particles: 70,
+  followPointer: true
+};
+const W = 1200, H = 1312;                       // drawing space
+const view = document.getElementById('avatar'), out = view.getContext('2d');
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- helpers ---------- */
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const mix = (a, b, t) => a + (b - a) * t;
+let S = 1;                                      // pixels per drawing unit
+function layer(scale = 1) {
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(W * S * scale); c.height = Math.ceil(H * S * scale);
+  const g = c.getContext('2d'); g.setTransform(S * scale, 0, 0, S * scale, 0, 0);
+  g.lineCap = g.lineJoin = 'round';
+  return g;
+}
+function wipe(g) { g.save(); g.setTransform(1,0,0,1,0,0); g.globalCompositeOperation='source-over'; g.globalAlpha=1; g.clearRect(0,0,g.canvas.width,g.canvas.height); g.restore(); }
+const put = (g, src) => g.drawImage(src.canvas, 0, 0, W, H);
+function cr(p, u) {                             // Catmull-Rom point, u in 0..1
+  const n = p.length - 1, f = Math.min(u * n, n - 1e-6), i = f | 0, t = f - i;
+  const a = p[Math.max(i-1,0)], b = p[i], c = p[i+1], d = p[Math.min(i+2,n)], r = [0,0];
+  for (let k = 0; k < 2; k++)
+    r[k] = .5*(2*b[k] + (c[k]-a[k])*t + (2*a[k]-5*b[k]+4*c[k]-d[k])*t*t + (3*b[k]-a[k]-3*c[k]+d[k])*t*t*t);
+  return r;
+}
+function trace(g, pts, close, steps = 14) {     // smooth path through points
+  const p = close ? [...pts, pts[0]] : pts, n = (p.length-1)*steps;
+  for (let i = 0; i <= n; i++) { const q = cr(p, i/n); i ? g.lineTo(q[0],q[1]) : g.moveTo(q[0],q[1]); }
+  if (close) g.closePath();
+}
+function blob(g, x, y, rx, ry, color, a = 1) {  // soft oval of light
+  g.save(); g.translate(x,y); g.scale(rx,ry); g.globalAlpha *= a;
+  const r = g.createRadialGradient(0,0,0,0,0,1);
+  r.addColorStop(0,`rgba(${color},1)`); r.addColorStop(.45,`rgba(${color},.42)`); r.addColorStop(1,`rgba(${color},0)`);
+  g.fillStyle = r; g.fillRect(-1,-1,2,2); g.restore();
+}
+const BLUE='22,130,220', CYAN='50,215,255', TEAL='20,230,205', GREEN='40,255,125', ICE='205,246,255';
+
+/* ---------- shapes ---------- */
+const FACE = [[715,214],[660,222],[618,300],[570,372],[533,425],[541,482],[588,526],[632,549],[672,559],[706,543],[737,500],[758,446],[771,385],[776,310],[762,248]];
+const BODY_L = [[534,440],[546,520],[545,580],[531,625],[497,660],[430,690],[352,706],[308,738],[288,790],[272,850],[258,943]];
+const BODY_L2 = [[258,943],[315,985],[380,1030],[412,1080],[442,1135],[470,1194]];
+const BODY_R = [[806,1194],[832,1155],[885,1104],[938,1062],[964,1010],[966,955],[941,908],[942,850],[932,795],[906,752],[850,727],[765,716],[704,690],[676,645],[671,558]];
+const smooth = p => { const r=[],n=(p.length-1)*10; for(let i=0;i<=n;i++) r.push(cr(p,i/n)); return r; };
+const BODY = [...smooth(BODY_L), ...smooth(BODY_L2), ...smooth(BODY_R)];
+function poly(g, p, close) { p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])); if(close) g.closePath(); }
+
+const N = 34;                                    // points per strand
+/* A "lock" fills the space between two guide curves with fine strands. */
+function lock(a, b, n, o = {}) {
+  const s = [], count = Math.max(1, Math.round(n * (o.fixed ? 1 : CONFIG.hair)));
+  for (let i = 0; i < count; i++) {
+    const t = o.even ? i/Math.max(1,count-1) : rnd(), j = o.jitter ?? 10, ph = rnd()*6.28, d = rnd()*6.28;
+    const pts = a.map((p,k) => { const e = k/(a.length-1), v = j*(Math.sin(ph + e*(3+2*Math.sin(d)))*(.3+e) + .5*Math.sin(d*3+e*7)*e);
+      return [mix(p[0],b[k][0],t)+v, mix(p[1],b[k][1],t)+v*Math.cos(d)]; });
+    const len = o.vary===false ? 1 : mix(.68,1,rnd()), base = [];
+    for (let q = 0; q <= N; q++) base.push(cr(pts, q/N*len));
+    s.push({ base, len, ph: t*2.2 + rnd()*.7, w: (o.w ?? 1)*mix(.55,1.35,rnd()*rnd()),
+             a: (o.a ?? .3)*(o.even ? mix(.35,1.2,rnd()) : mix(.22,2.1,rnd()**2.6)), sway: o.sway ?? 0, hot: rnd() < (o.hot ?? .1) });
+  }
+  return s;
+}
+function strands(g, list, time, hotOnly) {
+  for (const s of list) {
+    if (hotOnly && !s.hot) continue;
+    const x = [], y = [], amp = s.sway * CONFIG.wind;
+    for (let i = 0; i <= N; i++) {
+      const u = i/N*s.len, q = s.base[i], m = amp*u*u;
+      x.push(q[0] + m*(Math.sin(time*.8+s.ph-u*4)+.4*Math.sin(time*1.7+s.ph*2-u*7)) + pointer.x*amp*.5*u);
+      y.push(q[1] + m*.6*Math.cos(time*.65+s.ph-u*3.5) + pointer.y*amp*.3*u);
+    }
+    // two passes of different length make the tips fade out
+    for (const [end, k] of [[N,.42],[N*.78|0,.58]]) {
+      g.globalAlpha = Math.min(1, s.a*k*(hotOnly?1.5:s.hot?2:1)); g.lineWidth = s.w;
+      g.beginPath(); g.moveTo(x[0],y[0]); for (let i=1;i<=end;i++) g.lineTo(x[i],y[i]); g.stroke();
+    }
+  }
+  g.globalAlpha = 1;
+}
+
+/* ---------- hair ---------- */
+const backHair = [
+  // main fall behind the shoulder
+  ...lock([[430,330],[392,440],[350,530],[270,590],[180,650],[138,740],[170,830],[285,890]], [[500,400],[498,520],[455,610],[385,665],[315,710],[272,770],[262,830],[300,870]], 150, {a:.3,sway:12,jitter:22,hot:.12}),
+  ...lock([[440,340],[410,470],[372,560],[322,630],[270,690],[246,770],[262,840]], [[530,400],[540,500],[532,590],[490,650],[420,695],[345,725],[290,770]], 190, {a:.27,sway:5,jitter:20}),
+  // upper curl
+  ...lock([[450,335],[385,410],[290,458],[165,452],[118,505],[160,570],[270,588],[360,540]], [[480,370],[415,440],[320,478],[190,472],[150,520],[190,566],[290,575],[390,490]], 32, {a:.42,sway:15,jitter:15,hot:.2}),
+  // big lower curls
+  ...lock([[450,350],[420,480],[340,570],[210,590],[118,640],[116,720],[180,790],[290,815]], [[480,380],[440,510],[360,590],[240,615],[160,670],[140,760],[190,850],[290,893]], 44, {a:.42,sway:15,jitter:15,hot:.2}),
+  ...lock([[440,360],[390,500],[290,580],[150,690],[108,770],[140,850],[260,890]], [[460,380],[400,530],[300,610],[190,700],[150,790],[190,870],[290,895]], 16, {a:.45,sway:17,jitter:14,hot:.25}),
+  // long loose hairs
+  ...lock([[430,360],[370,500],[230,585],[90,612],[20,675],[36,730],[90,748]], [[440,400],[390,520],[240,595],[120,610],[78,645],[90,690],[140,715]], 6, {a:.5,sway:20,jitter:12}),
+  ...lock([[430,350],[350,430],[220,440],[120,445],[55,480],[36,530]], [[450,370],[370,460],[290,475],[210,480],[185,530],[230,600]], 6, {a:.45,sway:18}),
+  ...lock([[765,440],[768,530],[748,600],[716,655],[700,690]], [[808,430],[790,530],[782,610],[815,670],[812,712]], 60, {a:.28,sway:7,jitter:19}),
+  ...lock([[790,712],[890,712],[978,765],[1008,832],[985,890],[940,922]], [[800,718],[880,722],[965,775],[1006,830],[980,888],[950,915]], 3, {a:.5,sway:7,vary:false})
+];
+const bun = [
+  ...lock([[588,80],[520,42],[425,78],[388,155],[408,220],[450,225]], [[580,88],[530,72],[465,98],[425,150],[432,205],[480,170]], 85, {a:.32,jitter:14,sway:2,hot:.14}),
+  ...lock([[582,78],[540,95],[470,120],[430,190],[440,240]], [[590,90],[550,120],[500,150],[465,200],[450,250]], 45, {a:.24,jitter:14,sway:1}),
+  ...lock([[585,45],[590,75],[545,68],[450,60],[395,140],[425,235]], [[600,70],[560,50],[480,40],[405,95],[400,190],[450,240]], 7, {a:.4,jitter:19,sway:4})
+];
+const crown = [
+  ...lock([[702,118],[650,74],[580,76],[518,112],[455,190],[420,270],[402,350]], [[712,205],[668,178],[610,190],[545,235],[485,300],[440,345],[410,365]], 250, {a:.3,jitter:11,w:.95}),
+  ...lock([[712,200],[655,176],[590,205],[530,275],[470,330],[425,340],[403,310]], [[714,212],[660,192],[622,245],[590,325],[530,385],[450,395],[405,350]], 150, {a:.3,jitter:11}),
+  ...lock([[700,118],[725,95],[768,130],[800,190],[814,270],[806,350],[792,420]], [[714,210],[742,196],[770,225],[784,285],[782,350],[772,410],[768,470]], 170, {a:.29,jitter:10}),
+  ...lock([[690,120],[640,70],[560,62],[480,130],[425,230],[395,330]], [[700,118],[660,78],[590,80],[520,110],[450,200],[400,340]], 8, {a:.35,jitter:19,sway:2}),
+  ...lock([[640,72],[720,80],[790,140],[815,210],[800,260]], [[690,100],[750,120],[790,170],[812,240],[838,300]], 6, {a:.35,jitter:14,sway:3})
+];
+for (let i = 0; i < 16; i++) {                  // flyaway hairs round the head
+  const t = mix(-2.95,-.15,rnd()), k = mix(1.0,1.1,rnd()), at = (v,e) => [612+208*Math.cos(v)*e, 262+190*Math.sin(v)*e], dir = t < -1.4 ? -1 : 1;
+  crown.push(...lock([at(t-dir*.7,.9),at(t-dir*.3,k),at(t,k+.05),at(t+dir*.35,k+.03),at(t+dir*.6,k-.06)], [at(t-dir*.7,.92),at(t-dir*.3,k),at(t,k+.07),at(t+dir*.35,k+.06),at(t+dir*.7,k-.02)], 1, {fixed:1,a:.6,jitter:12,w:.8}));
+}
+const frontHair = [
+  // green edge beside the face
+  ...lock([[640,205],[618,262],[588,338],[540,398],[470,425],[395,415],[340,375]], [[650,208],[630,268],[604,342],[556,405],[480,440],[390,430],[335,365]], 16, {a:.5,jitter:7,sway:2,hot:.12}),
+  ...lock([[708,192],[650,180],[602,235],[585,320],[520,385],[430,392],[345,350]], [[715,213],[655,205],[626,275],[596,360],[525,425],[430,436],[338,372]], 80, {a:.17,jitter:14,sway:2,hot:.05}),
+  ...lock([[425,238],[330,248],[266,305],[282,385],[370,430],[470,434]], [[430,268],[355,296],[325,350],[350,410],[420,436],[520,420]], 12, {a:.5,jitter:14,sway:5,hot:.2}),
+  ...lock([[785,280],[790,370],[838,415],[874,465],[846,540],[768,582],[782,640],[826,690]], [[812,260],[806,360],[850,408],[880,462],[862,540],[775,590],[770,625],[812,705]], 24, {a:.42,jitter:13,sway:9,hot:.15}),
+  ...lock([[800,190],[836,270],[828,340],[795,385],[815,450],[862,468]], [[812,230],[840,300],[812,360],[800,420],[830,462],[875,455]], 5, {a:.42,jitter:11,sway:6})
+];
+
+/* ---------- cloth and body lines ---------- */
+const R1a=[[270,806],[390,826],[520,872],[650,925],[735,980],[802,1028]], R1b=[[266,838],[380,856],[500,888],[625,950],[715,1005],[798,1034]];
+const R0a=[[322,708],[400,722],[500,772],[610,825],[735,858],[868,850]], R0b=[[372,703],[450,738],[545,785],[650,832],[760,850],[868,856]];
+const R2a=[[850,727],[866,790],[866,860],[846,940],[818,1000],[800,1030]], R2b=[[902,748],[884,800],[880,860],[874,930],[848,1000],[806,1040]];
+const R3a=[[872,850],[930,900],[966,965],[955,1030],[880,1080],[760,1122],[640,1145],[445,1138]], R3b=[[866,870],[915,915],[942,975],[925,1035],[850,1070],[770,1090],[690,1125],[560,1150]];
+const sash = lock(R1a,R1b,34,{fixed:1,even:1,a:.42,jitter:3,vary:false,hot:.15});
+const cloth = [
+  // sheer folds
+  ...lock([[330,712],[420,770],[520,850],[640,910],[760,985],[800,1030]],[[480,700],[560,760],[660,820],[760,880],[820,940],[822,1010]],34,{fixed:1,a:.3,jitter:20,vary:false}),
+  ...lock([[290,760],[400,800],[540,850],[700,868],[868,852]],[[420,700],[540,750],[660,800],[780,835],[880,845]],20,{fixed:1,a:.28,jitter:16,vary:false}),
+  ...lock([[868,850],[800,870],[720,900],[640,925]],[[862,900],[830,960],[790,1000],[740,1000]],16,{fixed:1,a:.3,jitter:12}),
+  ...lock([[880,800],[930,880],[955,970],[900,1070],[820,1190]],[[870,860],[880,950],[870,1040],[800,1110],[700,1190]],46,{fixed:1,a:.32,jitter:16,vary:false}),
+  ...lock([[900,1090],[760,1130],[600,1165],[480,1160]],[[820,1180],[720,1185],[600,1190],[480,1192]],22,{fixed:1,a:.3,jitter:9}),
+  ...lock([[262,850],[290,900],[340,960],[430,1010]],[[330,735],[350,820],[390,900],[455,1000]],22,{fixed:1,a:.26,jitter:14}),
+  ...lock([[385,1035],[430,1100],[470,1190]],[[470,1040],[560,1130],[680,1190]],26,{fixed:1,a:.32,jitter:12,vary:false}),
+  ...lock([[700,985],[712,1060],[690,1120]],[[790,1035],[760,1090],[700,1135]],14,{fixed:1,a:.3,jitter:8}),
+  ...lock([[545,470],[560,560],[530,650],[450,700]],[[665,560],[655,640],[670,700],[686,740]],20,{fixed:1,a:.2,jitter:10,vary:false}),
+  ...lock(R0a,R0b,20,{fixed:1,even:1,a:.32,jitter:3,vary:false}),
+  ...lock(R2a,R2b,26,{fixed:1,even:1,a:.32,jitter:3,vary:false}),
+  ...lock(R3a,R3b,34,{fixed:1,even:1,a:.34,jitter:4,vary:false,hot:.12}),
+  ...lock([[258,943],[300,912],[400,898],[500,905],[600,935],[700,985]],[[262,930],[310,905],[400,894],[500,898],[610,935],[710,988]],5,{fixed:1,even:1,a:.6,jitter:1,vary:false}),
+  ...lock([[290,762],[380,790],[470,850],[560,892]],[[272,850],[340,870],[430,880],[560,905]],7,{fixed:1,a:.25,jitter:5}),
+  ...lock([[380,905],[405,975],[455,1035],[470,1110],[490,1190]],[[500,905],[478,985],[482,1050],[540,1110],[600,1190]],24,{fixed:1,a:.28,jitter:10}),
+  ...lock([[258,943],[340,995],[430,1040],[520,1092]],[[268,948],[350,1005],[440,1060],[500,1100]],7,{fixed:1,a:.45,jitter:3}),
+  ...lock([[800,1034],[740,1090],[670,1130],[560,1165],[470,1185]],[[930,1066],[870,1110],[830,1150],[812,1175],[800,1192]],24,{fixed:1,a:.24,jitter:7}),
+  ...lock([[620,1150],[560,1165],[500,1180]],[[840,1120],[780,1160],[700,1192]],10,{fixed:1,a:.22}),
+  // collarbones and neck
+  ...lock([[440,690],[520,700],[600,710],[655,728],[688,746]],[[470,680],[540,705],[610,718],[660,735],[690,752]],7,{fixed:1,a:.42,jitter:3}),
+  ...lock([[688,746],[712,728],[770,722],[850,730]],[[692,752],[722,738],[780,732],[850,740]],6,{fixed:1,a:.42,jitter:3}),
+  ...lock([[566,540],[600,610],[640,680],[684,742]],[[580,545],[620,620],[655,690],[690,742]],4,{fixed:1,a:.26,jitter:3}),
+  ...lock([[668,575],[650,630],[648,680],[680,740]],[[671,590],[660,640],[660,690],[690,740]],7,{fixed:1,a:.38,jitter:3}),
+  ...lock([[545,560],[530,630],[480,680],[400,720]],[[552,560],[545,640],[520,690],[450,720]],9,{fixed:1,a:.22,jitter:5}),
+  // light scan curves over the torso
+  ...lock([[300,770],[480,790],[680,800],[925,790]],[[300,1000],[520,1010],[720,1010],[950,1000]],9,{fixed:1,even:1,a:.1,jitter:10,vary:false})
+];
+
+/* ---------- colour map for hair ---------- */
+function tint(g) {
+  g.save(); g.globalCompositeOperation='source-atop'; g.globalAlpha=1;
+  const l=g.createLinearGradient(380,60,560,900); l.addColorStop(0,'#46b4ee'); l.addColorStop(.5,'#35b4ee'); l.addColorStop(1,'#22cfdc');
+  g.fillStyle=l; g.fillRect(-100,-100,W+200,H+200);
+  for (const [x,y,rx,ry,c,a] of [[440,125,95,105,GREEN,1],[590,350,75,85,GREEN,1],[520,410,70,40,GREEN,.9],[440,425,130,45,TEAL,.9],[190,810,140,140,GREEN,1],[490,560,80,130,GREEN,.95],
+    [330,610,120,80,TEAL,.7],[870,500,70,90,GREEN,.65],[985,850,80,120,GREEN,.7],[280,320,60,110,TEAL,.9],[45,640,90,140,TEAL,.9],[650,190,60,45,'175,195,255',.8],[790,300,45,130,BLUE,.35]]) { blob(g,x,y,rx*1.45,ry*1.45,c,a); blob(g,x,y,rx,ry,c,a*.6); }
+  g.restore();
+}
+
+function sheen(g,list,time){ g.save(); g.globalCompositeOperation='lighter'; g.strokeStyle='#a9d9ff'; strands(g,list,time,true); g.restore(); }
+
+/* ---------- body, painted once ---------- */
+let L = {}, bodyFill, bodyLight, faceFill;
+function rim(g, draw, widths, color, k=1) {     // light that is strongest at the edge
+  g.strokeStyle = `rgb(${color})`;
+  for (const [w,a] of widths) { g.lineWidth=w; g.globalAlpha=a*k; g.beginPath(); draw(); g.stroke(); }
+  g.globalAlpha=1;
+}
+const SOFT=[[110,.035],[84,.04],[62,.05],[44,.06],[30,.07],[19,.09],[11,.12],[6,.18]];
+function paintBody() {
+  let g = bodyFill = layer();
+  g.beginPath(); poly(g,BODY,true); g.save(); g.clip();
+  let l=g.createLinearGradient(0,560,0,1200); l.addColorStop(0,'#01121f'); l.addColorStop(.35,'#03212f'); l.addColorStop(.7,'#011a28'); l.addColorStop(1,'#05506b');
+  g.fillStyle=l; g.fillRect(0,0,W,H);
+  g.globalCompositeOperation='lighter';
+  for (const [x,y,rx,ry,c,a] of [[740,850,190,120,BLUE,.55],[720,790,300,120,CYAN,.2],[880,950,110,150,CYAN,.3],[640,1190,240,90,CYAN,.75],[640,1090,150,70,BLUE,.5],[420,740,160,70,CYAN,.22],[600,690,150,60,BLUE,.3]]) blob(g,x,y,rx,ry,c,a*.5);
+  g.globalCompositeOperation='source-over';
+  blob(g,395,850,105,85,'1,14,32',.75); blob(g,610,615,75,85,'1,16,36',.6); blob(g,420,965,75,70,'1,14,32',.6);
+  blob(g,595,1000,135,130,'1,12,26',.85); blob(g,640,1130,120,70,BLUE,.3); blob(g,528,935,40,40,GREEN,.3);
+  g.globalCompositeOperation='lighter';
+  rim(g,()=>poly(g,BODY,true),SOFT,'35,170,235',.62);
+  g.restore();
+  g.globalCompositeOperation='destination-out';  // base melts into the light
+  l=g.createLinearGradient(0,1165,0,1200); l.addColorStop(0,'rgba(0,0,0,0)'); l.addColorStop(1,'rgba(0,0,0,.75)'); g.fillStyle=l; g.fillRect(0,1165,W,60);
+
+  // light lines
+  g = bodyLight = layer(); g.globalCompositeOperation='lighter';
+  const band=(a,b,c,k)=>{ g.save(); g.beginPath(); poly(g,[...smooth(a),...smooth(b).reverse()],true); g.globalAlpha=k; g.fillStyle=c; g.fill(); g.restore(); };
+  let gr=g.createLinearGradient(265,0,800,0); gr.addColorStop(0,'#35f59a'); gr.addColorStop(.3,'#28e39a'); gr.addColorStop(.52,'#2cbfdc'); gr.addColorStop(.76,'#30f28e'); gr.addColorStop(1,'#2ff09a');
+  band(R1a,R1b,gr,.24); band(R0a,R0b,'#2aa8ee',.16); band(R2a,R2b,'#37b6f0',.2); band(R3a,R3b,'#25bfe0',.2);
+  const lines=layer(); lines.strokeStyle='#fff'; strands(lines,cloth,0); lines.globalCompositeOperation='source-over';
+  lines.globalCompositeOperation='source-atop'; lines.fillStyle='#62cdfb'; lines.fillRect(0,0,W,H);
+  for (const [x,y,rx,ry,c,a] of [[300,835,90,50,GREEN,.9],[420,860,110,50,GREEN,.6],[690,955,75,55,GREEN,.9],[800,1030,70,45,GREEN,1],[960,985,45,90,GREEN,.9],[640,1190,300,70,CYAN,.7]]) blob(lines,x,y,rx,ry,c,a);
+  put(g,lines);
+  wipe(lines); lines.globalCompositeOperation='source-over'; lines.strokeStyle='#fff'; strands(lines,sash,0);
+  lines.globalCompositeOperation='source-atop'; lines.fillStyle=gr; lines.fillRect(0,0,W,H); put(g,lines);
+  // bright edges
+  const edge=(p,c=CYAN,k=1)=>rim(g,()=>trace(g,p),[[9,.08],[4.5,.15],[2,.38],[1,.7]],c,k);
+  edge(BODY_L,CYAN,.9); edge(BODY_L2,CYAN,1); edge(BODY_R,CYAN,.9);
+  edge(R1a,'90,245,195',.55); edge(R1b,GREEN,.35); edge(R0a,CYAN,.55); edge(R2a,CYAN,.4); edge(R2b,CYAN,.4); edge(R3a,TEAL,.5); edge(R3b,CYAN,.3);
+  edge([[258,943],[300,912],[400,898],[500,905],[600,935],[700,985]],CYAN,.8);
+  edge([[440,690],[540,703],[620,716],[665,734],[688,748],[712,730],[770,722],[850,727]],CYAN,.5);
+  for (const [x,y,r,c] of [[738,858,62,ICE],[676,952,60,GREEN],[676,952,18,ICE],[800,1028,58,GREEN],[800,1028,15,ICE],[290,822,60,GREEN],[455,1030,34,ICE],[930,985,40,GREEN],[508,658,28,ICE],[868,852,26,ICE],[340,712,45,CYAN]]) { blob(g,x,y,r*.95,r*.5,c,.6); blob(g,x,y,r*.35,r*.2,ICE,.5); }
+  // uneven fabric light: soft bright and dark patches
+  g.save(); g.beginPath(); poly(g,BODY,true); g.clip();
+  for (const [x,y,rx,ry,c,a] of [[905,970,55,110,TEAL,.3],[560,790,120,45,CYAN,.2],[760,900,90,60,CYAN,.22],[455,1100,50,90,CYAN,.35],[850,1090,80,60,CYAN,.35],[330,860,60,40,GREEN,.35],[620,1180,220,40,ICE,.35]]) blob(g,x,y,rx,ry,c,a);
+  g.restore();
+  // tiny circuit dots
+  g.save(); g.beginPath(); poly(g,BODY,true); g.clip(); g.fillStyle='#bff4ff';
+  for (let i=0;i<150;i++){ g.globalAlpha=rnd()*.55; g.fillRect(290+rnd()*660,690+rnd()*480,1.6,1.6); } g.restore();
+
+  // head
+  g = faceFill = layer(); g.save(); g.beginPath(); trace(g,FACE,true); g.clip();
+  l=g.createLinearGradient(560,250,780,520); l.addColorStop(0,'#021626'); l.addColorStop(.55,'#032a42'); l.addColorStop(1,'#064a74'); g.fillStyle=l; g.fillRect(0,0,W,H);
+  g.globalCompositeOperation='lighter'; blob(g,745,420,60,150,BLUE,.22); blob(g,570,395,65,85,GREEN,.28); blob(g,660,540,110,45,CYAN,.14);
+  g.strokeStyle='#5fe0f2'; g.lineWidth=.8;       // wire grid, curved around the head
+  for (let i=-6;i<=6;i++){ const k=i/6, x=682+Math.sin(k*1.5)*118; g.globalAlpha=.17; g.beginPath(); g.moveTo(700+k*70,205); g.quadraticCurveTo(x+k*26,370,672+k*62,570); g.stroke(); }
+  for (let i=0;i<12;i++){ const y=235+i*28; g.globalAlpha=.15; g.beginPath(); g.moveTo(520,y+(i-4)*2); g.quadraticCurveTo(665,y+(i-3)*5,790,y-8); g.stroke(); }
+  g.fillStyle='#c8fbff'; for(let i=0;i<34;i++){ g.globalAlpha=rnd()*.6; g.fillRect(550+rnd()*215,240+rnd()*290,1.7,1.7); }
+  g.globalAlpha=1; rim(g,()=>trace(g,FACE,true),SOFT,'35,170,235',.42); g.restore();
+  g.globalCompositeOperation='lighter';
+  rim(g,()=>trace(g,FACE.slice(4,14)),[[10,.12],[5.5,.3],[3,.8],[1.4,.9]],'95,220,255');
+  rim(g,()=>trace(g,FACE.slice(5,11)),[[2.2,.75]],ICE);
+  rim(g,()=>trace(g,[[492,405],[474,410],[480,436],[500,453],[516,448]]),[[6,.15],[2,.7]],CYAN);
+  rim(g,()=>trace(g,[[500,418],[490,424],[498,440],[510,438]]),[[1.4,.6]],CYAN);
+}
+
+/* ---------- floor rings ---------- */
+const CX=612, CY=1196, RINGS=[[472,46,.95,BLUE],[432,38,.3,CYAN],[376,34,.95,CYAN],[308,27,.45,CYAN],[240,20,1,ICE],[196,15,.5,CYAN]];
+function rings(g, time, front) {
+  g.save(); g.globalCompositeOperation='lighter';
+  const a0=front?0:Math.PI, a1=front?Math.PI:Math.PI*2;
+  RINGS.forEach(([rx,ry,a,c],i)=>{ const k=a*(.82+.18*Math.sin(time*1.3-i*.8));
+    for(const [w,b] of [[9,.09],[4.5,.22],[1.8,.95]]) { g.strokeStyle=`rgba(${front&&i<3&&w<9?(i?TEAL:CYAN):c},${k*b*(front?1:.6)})`; g.lineWidth=w; g.beginPath(); g.ellipse(CX,CY,rx,ry,0,a0,a1); g.stroke(); } });
+  const p=(time*.13)%1; g.strokeStyle=`rgba(${TEAL},${.5*(1-p)*Math.min(1,p*6)})`; g.lineWidth=1.5;   // travelling pulse
+  g.beginPath(); g.ellipse(CX,CY,200+330*p,16+38*p,0,a0,a1); g.stroke(); g.restore();
+}
+
+/* ---------- particles ---------- */
+const dots = Array.from({length:CONFIG.particles},()=>({x:rnd()*W,y:rnd()*1150,r:mix(.7,2.6,rnd()**3),v:mix(3,12,rnd()),p:rnd()*6.28,c:rnd()<.45?GREEN:TEAL}));
+function particles(g,time){ g.save(); g.globalCompositeOperation='lighter';
+  for(const d of dots){ const y=((d.y-time*d.v)%1150+1150)%1150+20, x=d.x+10*Math.sin(time*.4+d.p), a=(.45+.4*Math.sin(time*1.4+d.p))*Math.min(1,(1170-y)/120);
+    blob(g,x,y,d.r*4.5,d.r*4.5,d.c,a*.8); g.globalAlpha=a; g.fillStyle='#c9fff0'; g.beginPath(); g.arc(x,y,d.r*.7,0,7); g.fill(); g.globalAlpha=1; }
+  g.restore(); }
+
+/* ---------- frame ---------- */
+const pointer={x:0,y:0,tx:0,ty:0};
+if (CONFIG.followPointer && !still) addEventListener('pointermove',e=>{ pointer.tx=e.clientX/innerWidth*2-1; pointer.ty=e.clientY/innerHeight*2-1; });
+
+function hairLayer(target,g,list,time){ wipe(g); g.strokeStyle='#fff'; g.globalCompositeOperation='source-over'; strands(g,list,time); tint(g); sheen(g,list,time);
+  target.globalCompositeOperation='lighter'; put(target,g); target.globalCompositeOperation='source-over'; }
+
+function render(time) {
+  pointer.x+=(pointer.tx-pointer.x)*.05; pointer.y+=(pointer.ty-pointer.y)*.05;
+  const g=L.main, pulse=.93+.07*Math.sin(time*1.1);
+  wipe(g);
+  rings(g,time,false);
+  hairLayer(g,L.hair,[...backHair,...bun],time);
+  put(g,bodyFill);
+  g.globalCompositeOperation='lighter'; g.globalAlpha=pulse; put(g,bodyLight); g.globalAlpha=1; g.globalCompositeOperation='source-over';
+  put(g,faceFill);
+  put(g,L.scalp);
+  g.globalCompositeOperation='lighter'; put(g,L.crown); g.globalCompositeOperation='source-over';
+  hairLayer(g,L.hair,frontHair,time);
+  g.globalCompositeOperation='lighter'; blob(g,CX,1192,235,34,CYAN,.75*pulse); blob(g,CX,1192,170,13,ICE,.6);
+  g.globalCompositeOperation='source-over';
+  rings(g,time,true);
+  // soft moving scan line
+  const sy=(time*95)%1500-100; g.save(); g.globalCompositeOperation='source-atop';
+  const s=g.createLinearGradient(0,sy-45,0,sy+45); s.addColorStop(0,'rgba(120,255,240,0)'); s.addColorStop(.5,'rgba(120,255,240,.13)'); s.addColorStop(1,'rgba(120,255,240,0)');
+  g.fillStyle=s; g.fillRect(0,sy-45,W,90); g.restore();
+  // bloom: shrink, then stretch back
+  for (const [small,from] of [[L.b1,g],[L.b2,L.b1],[L.b3,L.b2]]) { wipe(small); put(small,from); }
+
+  const w=view.width,h=view.height,k=Math.min(w/W,h/H),ox=(w-W*k)/2,oy=(h-H*k)/2;
+  out.setTransform(1,0,0,1,0,0); out.globalCompositeOperation='source-over'; out.globalAlpha=1; out.fillStyle='#00030a'; out.fillRect(0,0,w,h);
+  out.setTransform(k,0,0,k,ox,oy); out.globalCompositeOperation='lighter'; out.imageSmoothingQuality='high';
+  blob(out,620,700,760,760,'0,40,85',.16); blob(out,CX,1240,900,130,'0,90,150',.45); blob(out,205,1262,90,45,TEAL,.35); blob(out,985,1258,110,40,GREEN,.3);
+  // floor reflection
+  out.save(); out.beginPath(); out.rect(-w,CY+16,w*3,H); out.clip();
+  for (const [x,rx,a] of [[612,210,.4],[490,26,.3],[560,16,.28],[665,34,.3],[745,20,.32],[330,60,.12],[880,70,.12]]) blob(out,x,CY+10,rx,150,x===612?'20,130,200':CYAN,a*pulse);
+  out.restore();
+  const lean=pointer.x*5; out.translate(lean,0);
+  put(out,g);
+  for (const [b,a] of [[L.b1,.17],[L.b2,.17],[L.b3,.2]]) { out.globalAlpha=a*CONFIG.glow; put(out,b); }
+  out.globalAlpha=1; out.translate(-lean*2.5,0); particles(out,time);
+}
+
+let quality=1;                                  // drops by itself on slow devices
+function build() {
+  const d=Math.min(devicePixelRatio||1,2);
+  view.width=Math.max(1,innerWidth*d); view.height=Math.max(1,innerHeight*d);
+  S=Math.max(.35,Math.min(1.25,view.width/W,view.height/H)*quality);
+  seed=99;
+  L={main:layer(),hair:layer(),crown:layer(),scalp:layer(),b1:layer(300/W/S),b2:layer(120/W/S),b3:layer(48/W/S)};
+  paintBody();
+  let g=L.scalp; g.beginPath();                 // dark base under the crown hair
+  trace(g,[[712,208],[650,198],[612,262],[582,345],[520,412],[450,418],[404,370],[412,290],[450,195],[515,112],[585,74],[655,74],[705,112],[755,115],[797,180],[815,265],[806,360],[790,430],[772,440],[776,330],[757,245]],true);
+  const f=g.createLinearGradient(450,100,760,400); f.addColorStop(0,'#031a30'); f.addColorStop(.6,'#021325'); f.addColorStop(1,'#042a4a'); g.fillStyle=f; g.globalAlpha=.88; g.fill(); g.globalAlpha=1;
+  g=L.crown; g.strokeStyle='#fff'; strands(g,crown,0); tint(g); sheen(g,crown,0);
+}
+let timer; addEventListener('resize',()=>{ clearTimeout(timer); timer=setTimeout(()=>{ build(); if(still) render(2); },120); });
+build();
+if (still) render(2); else {
+  let last=0, sum=0, n=0;
+  requestAnimationFrame(function loop(t){
+    const dt=t-last; last=t;
+    if (dt<500) { sum+=dt; if (++n===45) { if (sum/n>30 && quality>.5) { quality*=.75; build(); } sum=n=0; } }
+    render(t/1000); requestAnimationFrame(loop);
+  });
+}
+</script>
+</body>
+</html>
