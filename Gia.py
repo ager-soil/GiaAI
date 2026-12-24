@@ -417,6 +417,29 @@ def _speak_locally(text, audio_level_callback=None):
         engine.setProperty("rate", 178)
         engine.setProperty("volume", 1.0)
 
+        # Never silently substitute a male Windows voice for Gia. Gemini's
+        # Sulafat remains the primary voice; SAPI is only a female fallback.
+        voices = engine.getProperty("voices") or []
+        female_voice = next(
+            (
+                voice for voice in voices
+                if "female" in str(getattr(voice, "gender", "")).lower()
+                or any(
+                    marker in str(getattr(voice, "name", "")).lower()
+                    for marker in ("female", "zira", "heera", "hazel", "susan")
+                )
+            ),
+            None,
+        )
+        if female_voice is None:
+            raise RuntimeError(
+                "No female Windows speech voice is installed. Gia's Gemini "
+                "Sulafat voice could not be reached, and a male fallback "
+                "voice was intentionally not used. Check Gemini TTS access "
+                "or install a female Windows speech voice."
+            )
+        engine.setProperty("voice", female_voice.id)
+
         if audio_level_callback is not None:
             engine.connect(
                 "started-utterance",
