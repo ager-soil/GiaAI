@@ -946,12 +946,9 @@ class GiaWindow(QMainWindow):
         core_space.setObjectName("avatarCoreSpace")
         core_space.setStyleSheet("""
             QFrame#avatarCoreSpace {
-                background: qradialgradient(
-                    cx:0.5, cy:0.48, radius:0.72,
-                    stop:0 #10232C, stop:0.72 #091720, stop:1 #071119
-                );
-                border: 1px solid #1B3B46;
-                border-radius: 18px;
+                background: transparent;
+                border: none;
+                border-radius: 0px;
             }
         """)
         core_space_layout = QVBoxLayout(core_space)
