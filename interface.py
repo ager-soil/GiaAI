@@ -563,8 +563,10 @@ class GiaWindow(QMainWindow):
         workspace.addWidget(right_container, 3)
         main_layout.addLayout(workspace, 1)
 
-        self._last_network_counters = psutil.net_io_counters()
-        self._last_network_sample = time.monotonic()
+        # Track Gia and its helper processes (for example, Qt WebEngine) only.
+        self._gia_process = psutil.Process(os.getpid())
+        self._gia_process.cpu_percent(interval=None)  # prime the first CPU sample
+        self._gia_cpu_count = max(1, psutil.cpu_count(logical=True) or 1)
         self.system_monitor_timer = QTimer(self)
         self.system_monitor_timer.setInterval(2000)
         self.system_monitor_timer.timeout.connect(self.update_system_monitor)
@@ -850,14 +852,16 @@ class GiaWindow(QMainWindow):
 
     def create_system_monitor_panel(self):
         panel, layout = self.create_hud_panel(
-            "SYSTEM MONITOR",
-            "LIVE DESKTOP PERFORMANCE"
+            "GIA RESOURCE MONITOR",
+            "GIA PROCESS · APP FILES · LOCAL DATA"
         )
-        self.cpu_card, self.cpu_value_label, self.cpu_bar = self.create_system_metric("CPU")
-        self.ram_card, self.ram_value_label, self.ram_bar = self.create_system_metric("RAM")
-        self.disk_card, self.disk_value_label, self.disk_bar = self.create_system_metric("DISK")
+        self.cpu_card, self.cpu_value_label, self.cpu_bar = self.create_system_metric("GIA CPU")
+        self.ram_card, self.ram_value_label, self.ram_bar = self.create_system_metric("GIA RAM")
+        self.disk_card, self.disk_value_label, _ = self.create_system_metric(
+            "GIA STORAGE", "Calculating…", show_bar=False
+        )
         self.network_card, self.network_value_label, _ = self.create_system_metric(
-            "NETWORK", "↓ 0 KB/s   ↑ 0 KB/s", show_bar=False
+            "GIA NETWORK", "Per-process traffic unavailable", show_bar=False
         )
         for card in (
             self.cpu_card, self.ram_card, self.disk_card, self.network_card
@@ -867,45 +871,92 @@ class GiaWindow(QMainWindow):
         return panel
 
     @staticmethod
-    def format_network_rate(bytes_per_second):
-        if bytes_per_second >= 1024 * 1024:
-            return f"{bytes_per_second / (1024 * 1024):.1f} MB/s"
-        if bytes_per_second >= 1024:
-            return f"{bytes_per_second / 1024:.1f} KB/s"
-        return f"{bytes_per_second:.0f} B/s"
+    def _directory_size_bytes(directory, excluded_names=()):
+        """Return the size of files owned by Gia in a directory tree."""
+        if not os.path.isdir(directory):
+            return 0
+        total = 0
+        excluded = set(excluded_names)
+        for current_root, directories, files in os.walk(directory, followlinks=False):
+            directories[:] = [
+                name for name in directories
+                if name not in excluded
+                and not os.path.islink(os.path.join(current_root, name))
+            ]
+            for filename in files:
+                path = os.path.join(current_root, filename)
+                try:
+                    if not os.path.islink(path):
+                        total += os.path.getsize(path)
+                except OSError:
+                    continue
+        return total
+
+    def gia_storage_bytes(self):
+        """Count Gia's installed application files plus her LOCALAPPDATA data."""
+        if getattr(sys, "frozen", False):
+            application_root = os.path.dirname(os.path.abspath(sys.executable))
+            excluded = ()
+        else:
+            application_root = os.path.dirname(os.path.abspath(__file__))
+            # Exclude developer tooling and Git history, not Gia's runtime assets.
+            excluded = (
+                ".git", ".venv", "venv", "env", "__pycache__",
+                ".pytest_cache", ".mypy_cache", "build", "dist"
+            )
+
+        local_root = os.getenv("LOCALAPPDATA") or os.path.expanduser("~")
+        gia_data_root = os.path.join(local_root, "Gia")
+        app_bytes = self._directory_size_bytes(application_root, excluded)
+
+        # Avoid double-counting if a future portable layout nests data in the app folder.
+        try:
+            data_is_inside_app = os.path.commonpath(
+                [os.path.abspath(application_root), os.path.abspath(gia_data_root)]
+            ) == os.path.abspath(application_root)
+        except ValueError:
+            data_is_inside_app = False
+        data_bytes = 0 if data_is_inside_app else self._directory_size_bytes(gia_data_root)
+        return app_bytes + data_bytes
 
     def update_system_monitor(self):
         try:
-            cpu = psutil.cpu_percent(interval=None)
+            processes = [self._gia_process]
+            try:
+                processes.extend(self._gia_process.children(recursive=True))
+            except (psutil.Error, OSError):
+                pass
+
+            cpu_percent = 0.0
+            gia_memory = 0
+            for process in processes:
+                try:
+                    cpu_percent += process.cpu_percent(interval=None)
+                    gia_memory += process.memory_info().rss
+                except (psutil.Error, OSError):
+                    continue
+
+            # Normalize process CPU against total logical CPU capacity so the
+            # dashboard remains a clear 0–100% app-share gauge on multi-core PCs.
+            gia_cpu_share = min(100.0, cpu_percent / self._gia_cpu_count)
             total_memory = psutil.virtual_memory().total
-            gia_memory = psutil.Process(os.getpid()).memory_info().rss
             gia_memory_mb = gia_memory / (1024 ** 2)
             gia_memory_share = (gia_memory / total_memory * 100) if total_memory else 0
-            disk = psutil.disk_usage(os.path.abspath(os.sep))
-            counters = psutil.net_io_counters()
-            sampled_at = time.monotonic()
-            elapsed = max(0.001, sampled_at - self._last_network_sample)
-            download_rate = max(
-                0, counters.bytes_recv - self._last_network_counters.bytes_recv
-            ) / elapsed
-            upload_rate = max(
-                0, counters.bytes_sent - self._last_network_counters.bytes_sent
-            ) / elapsed
-            self._last_network_counters = counters
-            self._last_network_sample = sampled_at
+            gia_storage = self.gia_storage_bytes()
+            storage_mb = gia_storage / (1024 ** 2)
+            storage_gb = gia_storage / (1024 ** 3)
 
-            self.cpu_value_label.setText(f"{cpu:.0f}%")
-            self.cpu_bar.setValue(int(cpu))
+            self.cpu_value_label.setText(f"{gia_cpu_share:.1f}%")
+            self.cpu_bar.setValue(int(gia_cpu_share))
             self.ram_value_label.setText(f"{gia_memory_mb:.0f} MB")
             self.ram_bar.setValue(min(100, int(gia_memory_share)))
-            self.disk_value_label.setText(
-                f"{disk.percent:.0f}% · {disk.used / (1024 ** 3):.0f}/"
-                f"{disk.total / (1024 ** 3):.0f} GB"
-            )
-            self.disk_bar.setValue(int(disk.percent))
-            self.network_value_label.setText(
-                f"↓ {self.format_network_rate(download_rate)}   "
-                f"↑ {self.format_network_rate(upload_rate)}"
+            if storage_gb >= 1:
+                self.disk_value_label.setText(f"{storage_gb:.2f} GB")
+            else:
+                self.disk_value_label.setText(f"{storage_mb:.0f} MB")
+            self.network_value_label.setText("Not exposed by per-process monitor")
+            self.network_value_label.setToolTip(
+                "System-wide network totals are intentionally not shown as Gia-only usage."
             )
         except Exception as error:
             self.network_value_label.setText("Monitor unavailable")
