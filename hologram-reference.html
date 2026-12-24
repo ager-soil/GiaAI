@@ -13,8 +13,8 @@
 </style>
 </head>
 <body>
-<main id="avatar-root" aria-label="Gia animated holographic particle avatar">
-<canvas id="avatar" role="img" aria-label="Glowing blue and green hologram bust of a woman with flowing hair"></canvas>
+<main id="avatar-root" aria-label="Gia animated holographic avatar">
+<canvas id="avatar" role="img" aria-label="Glowing blue and green hologram avatar with state-reactive rings"></canvas>
 </main>
 <script>
 /* Hologram avatar. No libraries, no image files: every line is drawn here. */
@@ -274,37 +274,59 @@ function paintBody() {
   rim(g,()=>trace(g,[[500,418],[490,424],[498,440],[510,438]]),[[1.4,.6]],CYAN);
 }
 
-/* ---------- floor rings ---------- */
-const CX=612, CY=1196, RINGS=[[472,46,.95,BLUE],[432,38,.3,CYAN],[376,34,.95,CYAN],[308,27,.45,CYAN],[240,20,1,ICE],[196,15,.5,CYAN]];
+/* ---------- state-reactive concentric hologram rings ---------- */
+const CX=612, CY=680;
 function rings(g, time, front) {
-  g.save(); g.globalCompositeOperation='lighter';
+  const mode=giaSignals.mode;
+  const listening=mode==='listening', thinking=mode==='thinking', speaking=mode==='speaking';
+  const active=listening||thinking||speaking;
+  if(!active) return;
+
+  g.save();
+  g.globalCompositeOperation='lighter';
   const a0=front?0:Math.PI, a1=front?Math.PI:Math.PI*2;
-  const listening=giaSignals.mode==='listening', thinking=giaSignals.mode==='thinking';
-  const speaking=giaSignals.mode==='speaking';
-  const speed=listening?1.9:thinking?.62:speaking?1.45:1;
-  const strength=listening?1.38:thinking?.82:speaking?1.22:1;
-  RINGS.forEach(([rx,ry,a,c],i)=>{ const k=a*strength*(.82+.18*Math.sin(time*1.3*speed-i*.8));
-    for(const [w,b] of [[9,.09],[4.5,.22],[1.8,.95]]) { g.strokeStyle=`rgba(${front&&i<3&&w<9?(i?TEAL:CYAN):c},${k*b*(front?1:.6)})`; g.lineWidth=w; g.beginPath(); g.ellipse(CX,CY,rx,ry,0,a0,a1); g.stroke(); } });
-  const p=(time*.13*speed)%1;
-  const pulseAlpha=(.5*(1-p)*Math.min(1,p*6))*strength;
-  g.strokeStyle=`rgba(${listening?ICE:TEAL},${pulseAlpha})`; g.lineWidth=listening?2.4:1.5;
-  g.beginPath(); g.ellipse(CX,CY,200+330*p,16+38*p,0,a0,a1); g.stroke();
-  if(listening){ const breathe=.5+.5*Math.sin(time*2.2); blob(g,CX,520,170+24*breathe,210+24*breathe,CYAN,.09+.06*breathe); }
-  if(thinking){ const orbit=(time*.34)%(Math.PI*2); blob(g,CX+Math.cos(orbit)*260,570+Math.sin(orbit)*100,20,20,ICE,.28); }
+  const speed=listening?1.65:thinking?.48:2.1;
+  const base=listening?1.0:thinking?.72:1.12;
+  const speech=Math.max(giaSignals.speechLevel, speaking?.16:0);
+  const pulse=.5+.5*Math.sin(time*speed*2.2);
+  const ringset=[
+    [360,440, .34, BLUE],
+    [405,495, .27, CYAN],
+    [450,550, .20, TEAL]
+  ];
+
+  ringset.forEach(([rx,ry,alpha,color],i)=>{
+    const breathe=listening ? pulse*22 : thinking ? Math.sin(time*.65-i*.7)*7 : pulse*(16+speech*34);
+    const scale=1+breathe/520;
+    const opacity=alpha*base*(front?1:.78)*(thinking?.78:1);
+    g.strokeStyle=`rgba(${color},${opacity})`;
+    g.lineWidth=front?2.2:2.8;
+    g.beginPath();
+    g.ellipse(CX,CY,rx*scale,ry*scale,0,a0,a1);
+    g.stroke();
+  });
+
+  if(thinking){
+    // A slow orbiting light indicates internal processing.
+    const angle=time*.62;
+    const x=CX+Math.cos(angle)*420, y=CY+Math.sin(angle)*510;
+    blob(g,x,y,13,13,ICE,.72);
+    blob(g,x,y,34,34,CYAN,.16);
+  } else {
+    // Listening waves gently breathe; speech sends stronger outward pulses.
+    const phase=(time*(speaking?1.25:.72))%1;
+    const expansion=speaking ? phase*88+speech*30 : phase*48;
+    const alpha=(1-phase)*(speaking?.42:.24)*(listening?1.2:1);
+    g.strokeStyle=`rgba(${speaking?ICE:CYAN},${alpha})`;
+    g.lineWidth=speaking?2.8:1.8;
+    g.beginPath();
+    g.ellipse(CX,CY,300+expansion,370+expansion,0,a0,a1);
+    g.stroke();
+  }
   g.restore();
 }
 
-/* ---------- particles ---------- */
-const dots = Array.from({length:CONFIG.particles},()=>({x:rnd()*W,y:rnd()*1150,r:mix(.7,2.6,rnd()**3),v:mix(3,12,rnd()),p:rnd()*6.28,c:rnd()<.45?GREEN:TEAL}));
-function particles(g,time){ g.save(); g.globalCompositeOperation='lighter';
-  const speaking=giaSignals.mode==='speaking', listening=giaSignals.mode==='listening';
-  const energy=giaSignals.musicLevel*.35+giaSignals.speechLevel*.55+(speaking?.18:0)+(listening?.08:0);
-  for(const d of dots){ const speed=d.v*(1+energy), y=((d.y-time*speed)%1150+1150)%1150+20;
-    const drift=10+energy*22, x=d.x+drift*Math.sin(time*(.4+energy)+d.p);
-    const a=Math.min(1,(.45+.4*Math.sin(time*(1.4+energy)+d.p))*Math.min(1,(1170-y)/120)*(1+energy*.6));
-    blob(g,x,y,d.r*(4.5+energy*2),d.r*(4.5+energy*2),d.c,a*.8);
-    g.globalAlpha=a; g.fillStyle='#c9fff0'; g.beginPath(); g.arc(x,y,d.r*.7,0,7); g.fill(); g.globalAlpha=1; }
-  g.restore(); }
+/* Ambient background particles intentionally removed: transparent hologram stage. */
 
 /* ---------- frame ---------- */
 const pointer={x:0,y:0,tx:0,ty:0};
@@ -316,11 +338,11 @@ function hairLayer(target,g,list,time){ wipe(g); g.strokeStyle='#fff'; g.globalC
 function render(time) {
   if (!motionEnabled) time = 2;
   pointer.x+=(pointer.tx-pointer.x)*.05; pointer.y+=(pointer.ty-pointer.y)*.05;
-  const idleBreath=giaSignals.mode==='idle'?.009*Math.sin(time*1.35):0;
-  const thinkPulse=giaSignals.mode==='thinking'?.035*(.5+.5*Math.sin(time*.72)):0;
-  const listenPulse=giaSignals.mode==='listening'?.045*(.5+.5*Math.sin(time*2.1)):0;
-  const talkPulse=giaSignals.mode==='speaking'?.035*(.5+.5*Math.sin(time*7.5))*(.25+giaSignals.speechLevel):0;
-  const g=L.main, pulse=.93+.07*Math.sin(time*1.1)+giaSignals.musicLevel*.10+giaSignals.speechLevel*.12+thinkPulse+listenPulse+talkPulse;
+  const idleBreath=giaSignals.mode==='idle'?.024*Math.sin(time*1.25):0;
+  const thinkPulse=giaSignals.mode==='thinking'?.018*(.5+.5*Math.sin(time*.72)):0;
+  const listenPulse=giaSignals.mode==='listening'?.012*(.5+.5*Math.sin(time*1.8)):0;
+  const talkPulse=giaSignals.mode==='speaking'?.012*(.5+.5*Math.sin(time*7.5))*(.25+giaSignals.speechLevel):0;
+  const g=L.main, pulse=.94+.04*Math.sin(time*1.1)+giaSignals.musicLevel*.10+giaSignals.speechLevel*.12+thinkPulse+listenPulse+talkPulse;
   wipe(g);
   rings(g,time,false);
   hairLayer(g,L.hair,[...backHair,...bun],time);
@@ -345,17 +367,14 @@ function render(time) {
   const oy=(h-H*k)/2-32*k-Math.min(38*k,verticalSlack*.5);
   out.setTransform(1,0,0,1,0,0); out.globalCompositeOperation='source-over'; out.globalAlpha=1; out.clearRect(0,0,w,h);
   out.setTransform(k,0,0,k,ox,oy); out.globalCompositeOperation='lighter'; out.imageSmoothingQuality='high';
-  blob(out,620,700,760,760,'0,40,85',.16); blob(out,CX,1240,900,130,'0,90,150',.45); blob(out,205,1262,90,45,TEAL,.35); blob(out,985,1258,110,40,GREEN,.3);
-  // floor reflection
-  out.save(); out.beginPath(); out.rect(-w,CY+16,w*3,H); out.clip();
-  for (const [x,rx,a] of [[612,210,.4],[490,26,.3],[560,16,.28],[665,34,.3],[745,20,.32],[330,60,.12],[880,70,.12]]) blob(out,x,CY+10,rx,150,x===612?'20,130,200':CYAN,a*pulse);
-  out.restore();
-  // Tiny vertical expansion/contraction gives the bust a calm idle breath.
-  // The scale pivot sits around the chest so the face remains steady.
-  out.translate(CX,790); out.scale(1,1+idleBreath+thinkPulse*.12+listenPulse*.10+talkPulse*.08); out.translate(-CX,-790);
+  // Keep the stage fully transparent; only Gia and her state rings are rendered.
+  // A visible chest-led vertical pulse makes idle breathing readable at normal UI size.
+  out.translate(CX,790);
+  out.scale(1,1+idleBreath+thinkPulse*.16+listenPulse*.10+talkPulse*.08);
+  out.translate(-CX,-790);
   put(out,g);
   for (const [b,a] of [[L.b1,.17],[L.b2,.17],[L.b3,.2]]) { out.globalAlpha=a*CONFIG.glow; put(out,b); }
-  out.globalAlpha=1; particles(out,time);
+  out.globalAlpha=1;
 }
 
 let quality=1;                                  // drops by itself on slow devices
