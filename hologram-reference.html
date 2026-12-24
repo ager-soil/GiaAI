@@ -81,7 +81,7 @@ const BLUE='22,130,220', CYAN='50,215,255', TEAL='20,230,205', GREEN='40,255,125
 
 /* ---------- shapes ---------- */
 // Front-facing facial silhouette, centered over the neck and shoulders.
-const FACE = [[650,205],[704,213],[746,248],[768,302],[774,365],[762,425],[738,480],[700,526],[650,552],[600,526],[562,480],[538,425],[526,365],[532,302],[554,248],[596,213]];
+const FACE = [[715,214],[660,222],[618,300],[570,372],[533,425],[541,482],[588,526],[632,549],[672,559],[706,543],[737,500],[758,446],[771,385],[776,310],[762,248]];
 // Slightly lengthen the lower neck/torso silhouette while keeping the head unchanged.
 const elongateSpine = points => points.map(([x,y]) => [x, y > 560 ? 560 + (y - 560) * 1.085 : y]);
 const BODY_L = elongateSpine([[534,440],[546,520],[545,580],[531,625],[497,660],[430,690],[352,706],[308,738],[288,790],[272,850],[258,943]]);
@@ -277,36 +277,10 @@ function paintBody() {
   g.fillStyle='#c8fbff'; for(let i=0;i<34;i++){ g.globalAlpha=rnd()*.6; g.fillRect(550+rnd()*215,240+rnd()*290,1.7,1.7); }
   g.globalAlpha=1; rim(g,()=>trace(g,FACE,true),SOFT,'35,170,235',.42); g.restore();
   g.globalCompositeOperation='lighter';
-  // Symmetrical, forward-facing facial contours: both eyes look straight outward.
-  rim(g,()=>trace(g,FACE,true),[[10,.12],[5.5,.3],[3,.8],[1.4,.9]],'95,220,255');
-  g.save();
-  g.globalCompositeOperation='lighter';
-  // Eye sockets and calm, direct gaze.
-  for (const side of [-1,1]) {
-    const ex=650+side*43;
-    g.strokeStyle='rgba(125,235,255,.72)'; g.lineWidth=2.1;
-    g.beginPath();
-    g.moveTo(ex-23,365);
-    g.quadraticCurveTo(ex,350,ex+23,365);
-    g.quadraticCurveTo(ex,381,ex-23,365);
-    g.stroke();
-    g.strokeStyle='rgba(205,246,255,.82)'; g.lineWidth=1.5;
-    g.beginPath(); g.moveTo(ex-15,365); g.quadraticCurveTo(ex,358,ex+15,365); g.stroke();
-    blob(g,ex,366,5.5,7,ICE,.82);
-    blob(g,ex,366,15,13,CYAN,.16);
-    // Subtle brow line, mirrored on both sides.
-    g.strokeStyle='rgba(50,215,255,.38)'; g.lineWidth=1.5;
-    g.beginPath(); g.moveTo(ex-24,341); g.quadraticCurveTo(ex,333,ex+24,341); g.stroke();
-  }
-  // Centered nose bridge and understated mouth line.
-  g.strokeStyle='rgba(125,235,255,.58)'; g.lineWidth=1.7;
-  g.beginPath(); g.moveTo(650,378); g.quadraticCurveTo(646,414,638,432); g.quadraticCurveTo(650,440,662,432); g.stroke();
-  g.strokeStyle='rgba(205,246,255,.68)'; g.lineWidth=1.7;
-  g.beginPath(); g.moveTo(626,475); g.quadraticCurveTo(650,484,674,475); g.stroke();
-  g.restore();
-  // Balanced cheek highlights reinforce the frontal orientation.
-  rim(g,()=>trace(g,[[570,414],[585,430],[600,434]]),[[1.5,.45]],CYAN);
-  rim(g,()=>trace(g,[[730,414],[715,430],[700,434]]),[[1.5,.45]],CYAN);
+  rim(g,()=>trace(g,FACE.slice(4,14)),[[10,.12],[5.5,.3],[3,.8],[1.4,.9]],'95,220,255');
+  rim(g,()=>trace(g,FACE.slice(5,11)),[[2.2,.75]],ICE);
+  rim(g,()=>trace(g,[[492,405],[474,410],[480,436],[500,453],[516,448]]),[[6,.15],[2,.7]],CYAN);
+  rim(g,()=>trace(g,[[500,418],[490,424],[498,440],[510,438]]),[[1.4,.6]],CYAN);
 }
 
 /* ---------- state-reactive concentric hologram rings ---------- */
