@@ -1204,11 +1204,11 @@ class GiaWindow(QMainWindow):
         if not hasattr(self, "voice_toggle_button"):
             return
         if self.is_recording:
-            self.voice_toggle_button.setText("Stop voice recording")
-            self.voice_control_status.setText("Microphone is recording")
+            self.voice_toggle_button.setText("End live voice chat")
+            self.voice_control_status.setText("Gemini Live audio session is active")
         else:
-            self.voice_toggle_button.setText("Start voice input")
-            self.voice_control_status.setText("Voice input is ready")
+            self.voice_toggle_button.setText("Start live voice chat")
+            self.voice_control_status.setText("Native voice chat is ready")
 
     def create_system_metric(self, title, initial_value="—", show_bar=True):
         card = QFrame()
@@ -2240,7 +2240,7 @@ class GiaWindow(QMainWindow):
         self.mic_button = QToolButton()
         self.mic_button.setIcon(material_icon("mic", COLORS["forest"], 22))
         self.mic_button.setToolTip("Start live voice chat with Gia")
-        self.mic_button.setAccessibleName("Start voice chat")
+        self.mic_button.setAccessibleName("Start live voice chat with Gia")
         self.mic_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.mic_button.setFixedSize(42, 42)
         self.mic_button.setStyleSheet(
@@ -3050,17 +3050,11 @@ class GiaWindow(QMainWindow):
             return
         self.is_recording = False
         self.recording_worker.stop_recording()
-        active_button = self.dictation_button if mode == "dictation" else self.mic_button
-        active_button.setEnabled(False)
-        if mode == "dictation":
-            self.dictation_button.setText("…")
-            self.dictation_button.setToolTip("Transcribing dictation…")
-        else:
-            self.mic_button.setIcon(material_icon("mic", COLORS["muted"], 20))
-            self.mic_button.setToolTip("Transcribing voice chat with Gemini…")
-            self.mic_button.setAccessibleName("Transcribing voice chat with Gemini")
-        self.message_input.setPlaceholderText("Transcribing audio…")
-        self.set_status("Transcribing")
+        self.dictation_button.setEnabled(False)
+        self.dictation_button.setText("…")
+        self.dictation_button.setToolTip("Transcribing dictation…")
+        self.message_input.setPlaceholderText("Transcribing dictation…")
+        self.set_status("Transcribing dictation")
 
     def on_transcription_ready(self, transcript):
         # Wait until the recording worker has exited before routing the text
@@ -3095,7 +3089,7 @@ class GiaWindow(QMainWindow):
         self.screen_view_button.setEnabled(True)
         self.mic_button.setIcon(material_icon("mic", COLORS["forest"], 22))
         self.mic_button.setToolTip("Start live voice chat with Gia")
-        self.mic_button.setAccessibleName("Start voice chat")
+        self.mic_button.setAccessibleName("Start live voice chat with Gia")
         self.update_intelligence_controls()
         self.mic_button.setStyleSheet(f"""
             QToolButton {{
@@ -3109,15 +3103,11 @@ class GiaWindow(QMainWindow):
 
         transcript = self._pending_voice_transcript
         self._pending_voice_transcript = None
-        if transcript:
-            if mode == "dictation":
-                existing = self.message_input.text().strip()
-                combined = f"{existing} {transcript}".strip()
-                self.message_input.setText(combined)
-                self.message_input.setFocus()
-            else:
-                self.add_message("You", transcript)
-                self.start_worker("voice_chat", transcript)
+        if transcript and mode == "dictation":
+            existing = self.message_input.text().strip()
+            combined = f"{existing} {transcript}".strip()
+            self.message_input.setText(combined)
+            self.message_input.setFocus()
 
         if self._close_when_worker_finishes:
             self._close_when_worker_finishes = False
