@@ -217,7 +217,9 @@ CORE PERSONA BOUNDARIES
             "Use adaptive emotional expression. Read the conversational context "
             "and respond with an appropriate, measured tone: reassuring when "
             "the user is struggling, focused during work, playful when welcome, "
-            "and genuinely enthusiastic when something merits celebration."
+            "and genuinely enthusiastic when something merits celebration. "
+            f"Adaptive expression intensity: {intensity}/100; keep it natural "
+            "and proportionate to the moment."
         )
     else:
         direction = (
@@ -231,6 +233,25 @@ CORE PERSONA BOUNDARIES
         "consciousness or physical feelings. Do not announce the setting unless "
         "the user asks about it."
     )
+
+
+def get_voice_style():
+    """Combine Gia's stable Sulafat voice direction with her current feelings."""
+    feelings = get_feelings()
+    mood = feelings["mood"]
+    intensity = feelings["intensity"]
+    if mood == "Adaptive":
+        expression = (
+            f"Use adaptive emotional delivery with sensitivity {intensity}/100. "
+            "Let the conversation guide reassurance, curiosity, playfulness, "
+            "focus, and enthusiasm without exaggeration."
+        )
+    else:
+        expression = (
+            f"Current expressive state: {mood}, intensity {intensity}/100. "
+            "Reflect this gently in vocal warmth, intonation, pacing, and pauses."
+        )
+    return VOICE_STYLE + " " + expression
 
 
 def get_live_system_instruction():
@@ -758,7 +779,7 @@ def stream_speak(
                 "parts": [{
                     "text": text.strip(),
                     "speech_metadata": {
-                        "style": VOICE_STYLE
+                        "style": get_voice_style()
                     }
                 }]
             }],
