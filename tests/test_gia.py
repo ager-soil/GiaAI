@@ -69,30 +69,18 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         self.assertIn("non-graphic", instruction)
         self.assertIn("do not generate explicit", instruction)
 
-    def test_feelings_control_persists_and_updates_system_instruction(self):
-        self.assertEqual(
-            Gia.get_feelings(),
-            {"mood": "Adaptive", "intensity": 50},
-        )
-        Gia.set_feelings("Curious", 72)
-        self.assertEqual(
-            Gia.get_feelings(),
-            {"mood": "Curious", "intensity": 72},
-        )
-        instruction = Gia.get_system_instruction()
-        self.assertIn("Current expressive state: Curious", instruction)
-        self.assertIn("72/100", instruction)
+    def test_mood_is_internal_and_not_user_configurable(self):
+        instruction = Gia.get_system_instruction().lower()
+        self.assertIn("gia's internal mood", instruction)
+        self.assertIn("user cannot set or tune it", instruction)
+        self.assertIn("not human subjective feelings", instruction)
+        self.assertFalse(hasattr(Gia, "set_feelings"))
 
-    def test_feelings_control_rejects_unknown_modes(self):
-        with self.assertRaisesRegex(ValueError, "supported feelings mode"):
-            Gia.set_feelings("UnknownMood", 50)
-
-    def test_voice_style_uses_current_feelings_without_changing_sulafat(self):
-        Gia.set_feelings("Empathetic", 80)
+    def test_voice_style_is_context_responsive_without_feelings_controls(self):
         style = Gia.get_voice_style()
         self.assertIn("Sulafat", style)
-        self.assertIn("Empathetic", style)
-        self.assertIn("80/100", style)
+        self.assertIn("respond naturally to the current conversation", style)
+        self.assertFalse(hasattr(Gia, "FEELING_MODES"))
 
     def test_gemini_tts_request_explicitly_selects_sulafat(self):
         audio_part = SimpleNamespace(
