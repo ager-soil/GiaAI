@@ -1147,7 +1147,7 @@ class GiaWindow(QMainWindow):
             "Hologram motion", self.motion_status_label, "Pause animations", self.toggle_avatar_motion
         )
         voice_card, self.voice_toggle_button = make_control(
-            "Voice input", self.voice_control_status, "Start voice input", self.toggle_voice_from_panel
+            "Voice chat", self.voice_control_status, "Start live voice chat", self.toggle_voice_from_panel
         )
         music_card, self.music_toggle_button = make_control(
             "Music awareness", self.music_control_status, "Pause music awareness", self.toggle_music_awareness
@@ -1561,6 +1561,18 @@ class GiaWindow(QMainWindow):
 
         try:
             set_feelings(mood, intensity)
+            avatar_emotions = {
+                "Adaptive": "neutral",
+                "Calm": "neutral",
+                "Happy": "happy",
+                "Curious": "curious",
+                "Playful": "happy",
+                "Focused": "neutral",
+                "Empathetic": "empathetic",
+                "Excited": "excited",
+                "Concerned": "empathetic",
+            }
+            self.set_avatar_emotion(avatar_emotions.get(mood, "neutral"))
             QMessageBox.information(
                 self,
                 "Feelings updated",
