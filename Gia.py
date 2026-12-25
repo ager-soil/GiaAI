@@ -314,14 +314,17 @@ def generate_autonomous_conversation(occasion="idle"):
 
     if occasion == "greeting":
         direction = (
-            "Create Gia's warm startup greeting for the user. Start with a natural "
-            "English greeting and a brief time-appropriate welcome. Then naturally "
-            "offer one concrete useful thing Gia could help the user do today, based "
-            "on recent context when available (for example, continue a task, review "
-            "something, research a topic, plan priorities, debug code, or organise "
-            "work). Optionally mention one interesting topic to explore together. "
-            "Make it sound like a genuine helpful invitation, not a checklist or "
-            "sales pitch. Never claim that you already performed work."
+            "Create Gia's complete, warm startup greeting for the user. Begin with "
+            "the natural time-appropriate greeting, addressing the user as 'sir'. "
+            "Follow it with a gentle, caring welcome, then smoothly offer to help "
+            "and ask what the user would like to work on today. It should feel like "
+            "Gia is personally welcoming the user back and is genuinely ready to "
+            "spend the day helping, not merely reading out a clock-based greeting. "
+            "When recent context suggests an unfinished task, naturally offer to "
+            "continue it; otherwise ask an open, inviting question about today's "
+            "work. Keep the language fluent, warm, soft-spoken in feel, and natural "
+            "rather than formal, repetitive, overly sweet, or robotic. Never claim "
+            "that work has already been done."
         )
     else:
         direction = (
