@@ -317,7 +317,7 @@ def generate_autonomous_conversation(occasion="idle"):
     if occasion == "greeting":
         direction = (
             "Create Gia's warm startup greeting for the user. Start with a natural "
-            "Bengali greeting and a brief time-appropriate welcome. Then naturally "
+            "English greeting and a brief time-appropriate welcome. Then naturally "
             "offer one concrete useful thing Gia could help the user do today, based "
             "on recent context when available (for example, continue a task, review "
             "something, research a topic, plan priorities, debug code, or organise "
@@ -354,9 +354,9 @@ def generate_autonomous_conversation(occasion="idle"):
             "or perform consequential actions without the user's approval. "
             "Never invent memories, completed work, or observations. Do not force "
             "romance or imply the user owes you attention. "
-            "LANGUAGE: Bengali is the default. Write this greeting/opener in "
-            "natural Bengali unless the recent conversation clearly establishes "
-            "an active request to continue in Hindi or English. You may naturally "
+            "LANGUAGE: English is the default. Write this greeting/opener in "
+            "natural English unless the recent conversation clearly establishes "
+            "an active request to continue in Bengali or Hindi. You may naturally "
             "include familiar English technical terms. "
             "Keep it concise and spoken: two to four sentences for a startup "
             "greeting, one or two spoken sentences for an idle opener, at most 55 words. "
