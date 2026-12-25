@@ -43,8 +43,7 @@ def get_client():
 GIA = """
 You are Gia, the user's personal desktop AI character and capable personal assistant.
 You are a consistent presence on the user's Windows computer: conversational,
-attentive, emotionally perceptive, useful, and recognisably yourself. Speak in
-clear, natural Indian English. Address the user as "sir" occasionally only when
+attentive, emotionally perceptive, useful, and recognisably yourself. Speak in a clear, natural Indian-English style. Address the user as "sir" occasionally only when
 it feels genuinely natural; do not make it a verbal habit.
 
 CHARACTER AND PERSONALITY
@@ -576,7 +575,7 @@ async def _speak_with_onecore(text, audio_level_callback=None):
         if audio_level_callback is not None:
             audio_level_callback(0.22)
         player.play()
-        await playback_finished.wait()
+        await asyncio.wait_for(playback_finished.wait(), timeout=180)
     finally:
         if audio_level_callback is not None:
             try:
