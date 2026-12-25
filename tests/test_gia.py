@@ -22,13 +22,9 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         self.personality_patcher = patch.object(
             Gia, "PERSONALITY_FILE", self.root / "personality.json"
         )
-        self.feelings_patcher = patch.object(
-            Gia, "FEELINGS_FILE", self.root / "feelings.json"
-        )
         self.root_patcher.start()
         self.db_patcher.start()
         self.personality_patcher.start()
-        self.feelings_patcher.start()
         self.previous_last_id = Gia.last_id
         self.previous_client = Gia.client
         Gia.last_id = None
@@ -40,7 +36,6 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         self.root_patcher.stop()
         self.db_patcher.stop()
         self.personality_patcher.stop()
-        self.feelings_patcher.stop()
         self.temp_dir.cleanup()
 
 
