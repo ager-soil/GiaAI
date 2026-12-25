@@ -22,9 +22,13 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         self.personality_patcher = patch.object(
             Gia, "PERSONALITY_FILE", self.root / "personality.json"
         )
+        self.feelings_patcher = patch.object(
+            Gia, "FEELINGS_FILE", self.root / "feelings.json"
+        )
         self.root_patcher.start()
         self.db_patcher.start()
         self.personality_patcher.start()
+        self.feelings_patcher.start()
         self.previous_last_id = Gia.last_id
         self.previous_client = Gia.client
         Gia.last_id = None
@@ -36,6 +40,7 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         self.root_patcher.stop()
         self.db_patcher.stop()
         self.personality_patcher.stop()
+        self.feelings_patcher.stop()
         self.temp_dir.cleanup()
 
 
@@ -58,6 +63,24 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         self.assertIn("be concise and professional", instruction)
         self.assertIn("polite, practical indian ai secretary", instruction)
         self.assertIn("do not engage in sexual", instruction)
+
+    def test_feelings_control_persists_and_updates_system_instruction(self):
+        self.assertEqual(
+            Gia.get_feelings(),
+            {"mood": "Adaptive", "intensity": 50},
+        )
+        Gia.set_feelings("Curious", 72)
+        self.assertEqual(
+            Gia.get_feelings(),
+            {"mood": "Curious", "intensity": 72},
+        )
+        instruction = Gia.get_system_instruction()
+        self.assertIn("Current expressive state: Curious", instruction)
+        self.assertIn("72/100", instruction)
+
+    def test_feelings_control_rejects_unknown_modes(self):
+        with self.assertRaisesRegex(ValueError, "supported feelings mode"):
+            Gia.set_feelings("UnknownMood", 50)
 
     def test_gemini_tts_request_explicitly_selects_sulafat(self):
         audio_part = SimpleNamespace(
