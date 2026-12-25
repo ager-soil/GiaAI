@@ -569,37 +569,48 @@ class LiveVoiceChatWorker(QThread):
                         )
 
                 async def receive_gia_audio():
-                    async for response in session.receive():
-                        server_content = getattr(response, "server_content", None)
-                        if server_content is None:
-                            continue
-                        if getattr(server_content, "interrupted", False):
-                            self.speech_level.emit(0.0)
-                            self.status_changed.emit("Listening")
-                        model_turn = getattr(server_content, "model_turn", None)
-                        if model_turn is not None:
-                            for part in getattr(model_turn, "parts", []) or []:
-                                inline_data = getattr(part, "inline_data", None)
-                                audio_data = (
-                                    getattr(inline_data, "data", None)
-                                    if inline_data is not None else None
-                                )
-                                if not audio_data:
-                                    continue
-                                self.status_changed.emit("Speaking")
-                                try:
-                                    samples = np.frombuffer(audio_data, dtype=np.int16)
-                                    if samples.size:
-                                        rms = float(np.sqrt(np.mean(
-                                            np.square(samples.astype(np.float32))
-                                        )))
-                                        self.speech_level.emit(min(1.0, rms / 9000.0))
-                                except Exception:
-                                    pass
-                                await asyncio.to_thread(output_stream.write, audio_data)
-                        if getattr(server_content, "turn_complete", False):
-                            self.speech_level.emit(0.0)
-                            self.status_changed.emit("Listening")
+                    # The GenAI SDK's receive() iterator ends after one completed
+                    # model turn. Re-enter it on the same session for every turn;
+                    # otherwise the microphone sender keeps running but no later
+                    # Gia responses are ever consumed.
+                    while not self._stop_event.is_set():
+                        received_anything = False
+                        async for response in session.receive():
+                            received_anything = True
+                            server_content = getattr(response, "server_content", None)
+                            if server_content is None:
+                                continue
+                            if getattr(server_content, "interrupted", False):
+                                self.speech_level.emit(0.0)
+                                self.status_changed.emit("Listening")
+                            model_turn = getattr(server_content, "model_turn", None)
+                            if model_turn is not None:
+                                for part in getattr(model_turn, "parts", []) or []:
+                                    inline_data = getattr(part, "inline_data", None)
+                                    audio_data = (
+                                        getattr(inline_data, "data", None)
+                                        if inline_data is not None else None
+                                    )
+                                    if not audio_data:
+                                        continue
+                                    self.status_changed.emit("Speaking")
+                                    try:
+                                        samples = np.frombuffer(audio_data, dtype=np.int16)
+                                        if samples.size:
+                                            rms = float(np.sqrt(np.mean(
+                                                np.square(samples.astype(np.float32))
+                                            )))
+                                            self.speech_level.emit(min(1.0, rms / 9000.0))
+                                    except Exception:
+                                        pass
+                                    await asyncio.to_thread(output_stream.write, audio_data)
+                            if getattr(server_content, "turn_complete", False):
+                                self.speech_level.emit(0.0)
+                                self.status_changed.emit("Listening")
+                        if not self._stop_event.is_set():
+                            # Avoid a tight loop if the server closes a receive
+                            # iterator without yielding a turn-complete message.
+                            await asyncio.sleep(0.02 if received_anything else 0.1)
 
                 sender = asyncio.create_task(send_microphone_audio())
                 receiver = asyncio.create_task(receive_gia_audio())
