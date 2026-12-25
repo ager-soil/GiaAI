@@ -226,8 +226,8 @@ CORE PERSONA BOUNDARIES
             "word choice, and vocal delivery without overriding the situation, "
             "the user's needs, accuracy, or safety."
         )
-    return base + "\\nFEELINGS CONTROL\\n" + direction + (
-        "\\nThese are configurable expressive states, not claims of human "
+    return base + "\nFEELINGS CONTROL\n" + direction + (
+        "\nThese are configurable expressive states, not claims of human "
         "consciousness or physical feelings. Do not announce the setting unless "
         "the user asks about it."
     )
@@ -245,7 +245,7 @@ def get_live_system_instruction():
     for item in messages[-12:]:
         speaker = "User" if item["role"] == "user" else "Gia"
         lines.append(f"{speaker}: {item['content'][:700]}")
-    return instruction + "\\n\\n" + "\\n".join(lines)
+    return instruction + "\n\n" + "\n".join(lines)
 
 
 last_id = None
