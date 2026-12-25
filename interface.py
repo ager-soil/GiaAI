@@ -740,6 +740,7 @@ class CharacterControlRail(QFrame):
         "Character profile": "#55E6C1",
         "Memory": "#63B9F4",
         "Personality": "#B58AF5",
+        "Webcam": "#E8799A",
     }
 
     def __init__(self, parent=None):
