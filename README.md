@@ -8,7 +8,7 @@
 - **Dictation:** The separate **Aa** control records speech and inserts the transcript into the message composer for review and editing before the user sends it. This remains a distinct text-entry feature.
 - **Speech transcription:** Sends completed WAV recordings to the configured Gemini transcription model; temporary uploaded audio is deleted after transcription where possible.
 - **Screen and app snapshots:** The **View** control lets the user select the entire screen or a visible app window and explicitly confirm a one-time screenshot before it is sent to Gemini. Gia does not continuously capture or watch the screen.
-- **AI responses:** Uses Gemini to generate streamed replies, with interaction continuity during a running session. Bengali is Gia's default language for text, greetings, and speech; she can switch naturally to Hindi or English on request and handle mixed-language conversation.
+- **AI responses:** Uses Gemini to generate streamed replies, with interaction continuity during a running session. English is Gia's default language for text, greetings, and speech; she can switch naturally to Bengali or Hindi on request and handle mixed-language conversation.
 - **Image understanding:** Attach an image and ask Gia to analyse it.
 - **Local memory:** Saves text-chat messages in a SQLite database on the device and restores recent text conversation history when Gia is reopened. Live voice-chat audio is not transcribed or saved as text; its context lasts for the active Live session. No separate database server is required.
 - **Character controls:** Character Profile, Memory, Personality, and an AI-managed Feelings section. Gia determines her conversational mood from context; users cannot manually set her mood or its intensity.
