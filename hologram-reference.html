@@ -45,6 +45,8 @@ window.setGiaSpeechLevel = level => { giaSignals.speechLevel=Math.max(0,Math.min
 
 /* ---------- helpers ---------- */
 let seed = 7;
+// Shared breath signal: gives long hair a tiny delayed response to each inhale/exhale.
+let breathMotion = 0;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const mix = (a, b, t) => a + (b - a) * t;
 let S = 1;                                      // pixels per drawing unit
@@ -112,8 +114,10 @@ function strands(g, list, time, hotOnly) {
     for (let i = 0; i <= N; i++) {
       const u = i/N*s.len, q = s.base[i], m = amp*u*u;
       const wave = Math.sin(time*.72+s.ph-u*3.6) + .32*Math.sin(time*1.18+s.ph*1.7-u*6.2);
-      x.push(q[0] + m*wave + pointer.x*amp*.28*u);
-      y.push(q[1] + m*.42*Math.cos(time*.58+s.ph-u*3.1) + pointer.y*amp*.18*u);
+      const breathLag = Math.sin(time*1.25+s.ph*.18-.62) * breathMotion;
+      const breathSway = breathLag * s.sway * .055 * u*u;
+      x.push(q[0] + m*wave + pointer.x*amp*.28*u + breathSway);
+      y.push(q[1] + m*.42*Math.cos(time*.58+s.ph-u*3.1) + pointer.y*amp*.18*u - breathLag*s.sway*.012*u*u);
     }
     // two passes of different length make the tips fade out
     for (const [end, k] of [[N,.42],[N*.78|0,.58]]) {
@@ -408,35 +412,41 @@ function drawBreathingTorso(g, source, phase) {
   g.save();
   g.beginPath(); poly(g, BODY, true); g.clip();
   g.beginPath(); g.rect(0, 620, W, 590); g.clip();
-  g.translate(620, 810);
-  g.scale(1 + phase * .014, 1 + phase * .012);
-  g.translate(-620, -810);
+  // Ribcage expands gently from the sternum; the waist and emitter stay almost still.
+  g.translate(620, 650);
+  g.scale(1 + phase * .008, 1 + phase * .004);
+  g.translate(-620, -650);
   put(g, source);
   g.restore();
 }
 
 function chestBreath(g, phase) {
   if (phase <= 0) return;
-  const expansion = 1 + phase * .075;
-  const opacity = .055 + phase * .055;
+  // Very soft light follows the ribcage instead of pulsing like a cartoon glow.
+  const opacity = .018 + phase * .025;
   g.save();
   g.globalCompositeOperation = 'lighter';
-  g.translate(620, 805);
-  g.scale(1, expansion);
-  const glow = g.createRadialGradient(0, 0, 8, 0, 0, 190);
+  g.beginPath(); poly(g, BODY, true); g.clip();
+  g.translate(620, 790);
+  g.scale(1 + phase * .012, 1 + phase * .006);
+  const glow = g.createRadialGradient(0, 0, 18, 0, 0, 178);
   glow.addColorStop(0, `rgba(50,215,255,${opacity})`);
-  glow.addColorStop(.48, `rgba(20,230,205,${opacity*.52})`);
+  glow.addColorStop(.48, `rgba(20,230,205,${opacity*.48})`);
   glow.addColorStop(1, 'rgba(20,230,205,0)');
   g.fillStyle = glow;
   g.beginPath();
-  g.ellipse(0, 0, 178, 112, 0, 0, Math.PI*2);
+  g.ellipse(0, 0, 150, 86, 0, 0, Math.PI*2);
   g.fill();
-  // A faint curved contour makes the upper-chest expansion readable,
-  // without moving the head or bobbing the entire avatar.
-  g.strokeStyle = `rgba(125,240,255,${opacity*.7})`;
-  g.lineWidth = 1.4;
+  // Paired clavicle/rib highlights expand by only a few pixels on inhalation.
+  g.strokeStyle = `rgba(125,240,255,${opacity*.72})`;
+  g.lineWidth = 1.05;
   g.beginPath();
-  g.ellipse(0, 0, 145, 79, 0, Math.PI*.12, Math.PI*.88);
+  g.moveTo(-132,-34); g.bezierCurveTo(-82,-58,-34,-52,0,-25);
+  g.moveTo(0,-25); g.bezierCurveTo(34,-52,82,-58,132,-34);
+  g.stroke();
+  g.beginPath();
+  g.moveTo(-112,18); g.bezierCurveTo(-64,43,-24,48,0,43);
+  g.moveTo(0,43); g.bezierCurveTo(24,48,64,43,112,18);
   g.stroke();
   g.restore();
 }
@@ -457,7 +467,9 @@ function render(time) {
   pointer.x+=(pointer.tx-pointer.x)*.05; pointer.y+=(pointer.ty-pointer.y)*.05;
   const breathRate=giaSignals.mode==='speaking'?1.55:giaSignals.mode==='listening'?1.12:giaSignals.mode==='thinking'?1.0:1.25;
   const breathStrength=giaSignals.mode==='speaking'?.62:giaSignals.mode==='listening'?.78:giaSignals.mode==='thinking'?.86:1;
-  const idleBreath=(.5+.5*Math.sin(time*breathRate))*breathStrength;
+  const breathWave=Math.sin(time*breathRate)*breathStrength;
+  const idleBreath=.5+.5*breathWave;
+  breathMotion=breathWave;
   // Keep the character's motion local to the upper torso; no whole-avatar bobbing.
   const g=L.main;
   wipe(g);
@@ -512,22 +524,11 @@ function render(time) {
   const oy=(h-H*k)/2;
   out.setTransform(1,0,0,1,0,0); out.globalCompositeOperation='source-over'; out.globalAlpha=1; out.clearRect(0,0,w,h);
   out.setTransform(k,0,0,k,ox,oy); out.globalCompositeOperation='lighter'; out.imageSmoothingQuality='high';
-  // Slow 360-degree turntable rotation around Gia's vertical axis.
-  // The cosine projection narrows the hologram at the side-on point and mirrors
-  // the far half-turn, keeping the full silhouette centered in its viewport.
-  const yaw = time * 0.16;
-  const yawWidth = Math.max(0.045, Math.abs(Math.cos(yaw)));
-  const yawDirection = Math.cos(yaw) < 0 ? -1 : 1;
-  out.save();
-  out.translate(W/2, H/2);
-  out.scale(yawWidth * yawDirection, 1);
-  out.translate(-W/2, -H/2);
+  // Keep Gia's hologram front-facing; motion comes from breathing and fine hair movement.
   // Keep the stage fully transparent; only Gia and her state rings are rendered.
-  // Existing breathing, speech, music and state animations continue underneath.
   put(out,g);
   for (const [b,a] of [[L.b1,.22],[L.b2,.22],[L.b3,.24]]) { out.globalAlpha=a*CONFIG.glow; put(out,b); }
   out.globalAlpha=1;
-  out.restore();
 
 }
 
