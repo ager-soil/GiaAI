@@ -221,14 +221,14 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         self.assertIn("never force romance", captured["input"])
         self.assertIn("one or two spoken sentences", captured["input"])
 
-    def test_bengali_is_default_and_language_switching_is_supported(self):
+    def test_english_is_default_and_language_switching_is_supported(self):
         instruction = Gia.get_system_instruction().lower()
-        self.assertIn("bengali is the default response and speaking language", instruction)
-        self.assertIn("switch to hindi or english", instruction)
+        self.assertIn("english is the default response and speaking language", instruction)
+        self.assertIn("switch to bengali or hindi", instruction)
         self.assertIn("code-switching", instruction)
-        self.assertIn("speak bengali by default", Gia.get_voice_style().lower())
+        self.assertIn("speak english by default", Gia.get_voice_style().lower())
 
-    def test_startup_greeting_offers_contextual_work_in_bengali(self):
+    def test_startup_greeting_offers_contextual_work_in_english(self):
         Gia.save_memory_message("user", "I am building a Python desktop assistant.")
         captured = {}
 
@@ -236,7 +236,7 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
             def create(self, **kwargs):
                 captured.update(kwargs)
                 return SimpleNamespace(
-                    output_text="শুভ সকাল! আজ কি আমরা Gia-র নতুন conversation feature-টি এগিয়ে নেব?"
+                    output_text="Good morning! Shall we continue improving Gia today?"
                 )
 
         with patch.object(
@@ -245,9 +245,9 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         ):
             greeting = Gia.generate_autonomous_conversation(occasion="greeting")
 
-        self.assertIn("শুভ সকাল", greeting)
+        self.assertIn("Good morning", greeting)
         self.assertIn("concrete useful thing", captured["input"])
-        self.assertIn("Bengali is the default", captured["input"])
+        self.assertIn("English is the default", captured["input"])
         self.assertIn("without the user's approval", captured["input"])
 
     def test_autonomous_conversation_rejects_unknown_occasion(self):
