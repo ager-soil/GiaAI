@@ -8,7 +8,7 @@
 - **Dictation:** The separate **Aa** control records speech and inserts the transcript into the message composer for review and editing before the user sends it. This remains a distinct text-entry feature.
 - **Speech transcription:** Sends completed WAV recordings to the configured Gemini transcription model; temporary uploaded audio is deleted after transcription where possible.
 - **Screen and app snapshots:** The **View** control lets the user select the entire screen or a visible app window and explicitly confirm a one-time screenshot before it is sent to Gemini. Gia does not continuously capture or watch the screen.
-- **AI responses:** Uses Gemini to generate streamed replies, with interaction continuity during a running session.
+- **AI responses:** Uses Gemini to generate streamed replies, with interaction continuity during a running session. Bengali is Gia's default language for text, greetings, and speech; she can switch naturally to Hindi or English on request and handle mixed-language conversation.
 - **Image understanding:** Attach an image and ask Gia to analyse it.
 - **Local memory:** Saves text-chat messages in a SQLite database on the device and restores recent text conversation history when Gia is reopened. Live voice-chat audio is not transcribed or saved as text; its context lasts for the active Live session. No separate database server is required.
 - **Character controls:** Character Profile, Memory, Personality, and an AI-managed Feelings section. Gia determines her conversational mood from context; users cannot manually set her mood or its intensity.
@@ -17,7 +17,7 @@
 - **3D character architecture:** The procedural Three.js renderer and avatar assets remain in the repository, but the hologram is temporarily hidden while the character composition is redesigned. The renderer can be reconnected later without rebuilding its underlying 3D architecture.
 - **Speech-aware animation:** Gia's TTS PCM amplitude drives subtle mouth movement while her voice is playing.
 - **Music Vibe Mode:** Detects Windows system playback through WASAPI loopback (not the microphone). When music is active, Gia captures a short audio sample and sends it to Gemini for a cautious description of audible mood, rhythm, instruments, or broad style. Her resulting observation is both spoken and displayed in chat. The uploaded sample is deleted after analysis where possible.
-- **Autonomous conversation:** During quiet idle periods, Gia can occasionally initiate a short conversation herself: ask a thoughtful question, follow up on a topic from saved text-chat history, or introduce an interesting subject. She varies her openers, avoids repetitive generic check-ins and flattery, and does not interrupt active conversations, voice chat, or music commentary. Autonomous prompts do not activate the microphone; microphone audio is captured only while the user explicitly starts Live voice chat.
+- **Autonomous conversation:** During quiet idle periods, Gia can occasionally initiate a short conversation herself: follow up on unfinished work, suggest a concrete task she could help with, offer research or planning ideas, ask a thoughtful question, or introduce an interesting subject. Her startup greeting is generated from local conversation context, defaults to Bengali, and includes a practical invitation for something to work on together. She offers assistance rather than claiming permission to make changes, varies her openers, and does not interrupt active conversations, voice chat, or music commentary. Autonomous prompts do not activate the microphone; microphone audio is captured only while the user explicitly starts Live voice chat.
 - **Companion persona:** A capable, practical Indian AI assistant with a gentle, feminine, mature identity. When welcomed by the user, Gia can also be an affectionate romantic companion, support mature consensual adult conversations, and take part in tasteful, non-graphic romantic roleplay. She respects boundaries and autonomy, avoids possessive or manipulative behaviour, and remains focused and useful during work.
 
 ## Technology
@@ -91,7 +91,8 @@ Replace the placeholder with your own API key. Keep this file private: **never c
 
 Gia uses Gemini TTS with **Sulafat** as her primary voice. Her voice direction
 blends affectionate gentleness with elegant maturity: soft, distinctly feminine,
-warm, graceful, naturally expressive, and composed. Delivery should use a
+warm, graceful, naturally expressive, and composed. Bengali is her default
+spoken language; she can switch to Hindi and English naturally when requested. Delivery should use a
 slightly unhurried pace, clear Indian-English articulation, comfortable pauses,
 and subtle intonation that responds to the emotional context without changing
 Sulafat's underlying voice identity.
