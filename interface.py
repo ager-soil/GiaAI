@@ -931,7 +931,7 @@ class GiaWindow(QMainWindow):
 
     def create_intelligence_panel(self):
         panel, layout = self.create_hud_panel(
-            "INTELLIGENCE", "LIVE CHARACTER · VOICE · MUSIC CONTROLS"
+            "CHARACTER", "VOICE IDENTITY · PRESENCE · MUSIC CONTROLS"
         )
 
         self.avatar_motion_enabled = True
@@ -965,6 +965,38 @@ class GiaWindow(QMainWindow):
             card_layout.addWidget(button)
             return card, button
 
+        voice_identity_card = QFrame()
+        voice_identity_card.setStyleSheet("""
+            QFrame { background:#10232D; border:1px solid #397A78; border-radius:11px; }
+        """)
+        voice_identity_layout = QVBoxLayout(voice_identity_card)
+        voice_identity_layout.setContentsMargins(10, 8, 10, 8)
+        voice_identity_layout.setSpacing(4)
+        voice_identity_heading = QLabel("GIA VOICE IDENTITY")
+        voice_identity_heading.setStyleSheet(
+            "color:#A7D9D5;border:none;font-size:8pt;font-weight:700;letter-spacing:1px;"
+        )
+        voice_identity_layout.addWidget(voice_identity_heading)
+        voice_identity_primary = QLabel("PRIMARY  ·  GEMINI SULAFAT")
+        voice_identity_primary.setStyleSheet(
+            "color:#8AF5DF;border:none;font-size:9pt;font-weight:700;"
+        )
+        voice_identity_layout.addWidget(voice_identity_primary)
+        voice_identity_fallback = QLabel("FALLBACK  ·  MICROSOFT HEERA (WINDOWS ONECORE)")
+        voice_identity_fallback.setWordWrap(True)
+        voice_identity_fallback.setStyleSheet(
+            "color:#D8F1EE;border:none;font-size:8pt;"
+        )
+        voice_identity_layout.addWidget(voice_identity_fallback)
+        voice_identity_note = QLabel(
+            "Soft · gentle · feminine · warm · graceful · emotionally responsive"
+        )
+        voice_identity_note.setWordWrap(True)
+        voice_identity_note.setStyleSheet(
+            "color:#AFC9CD;border:none;font-size:8pt;"
+        )
+        voice_identity_layout.addWidget(voice_identity_note)
+
         motion_card, self.motion_toggle_button = make_control(
             "Hologram motion", self.motion_status_label, "Pause animations", self.toggle_avatar_motion
         )
@@ -974,6 +1006,7 @@ class GiaWindow(QMainWindow):
         music_card, self.music_toggle_button = make_control(
             "Music awareness", self.music_control_status, "Pause music awareness", self.toggle_music_awareness
         )
+        layout.addWidget(voice_identity_card)
         layout.addWidget(motion_card)
         layout.addWidget(voice_card)
         layout.addWidget(music_card)
