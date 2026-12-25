@@ -789,12 +789,14 @@ def stream_speak(
         _speak_locally(text, audio_level_callback)
         return
 
-    import sounddevice as sd
-    import numpy as np
-
     audio_started = False
 
     try:
+        # Import audio dependencies inside the guarded block so a missing or
+        # broken playback package still reaches Gia's Windows speech fallback.
+        import sounddevice as sd
+        import numpy as np
+
         response_stream = get_client().models.generate_content_stream(
             model=TTS_MODEL,
             contents=[{
