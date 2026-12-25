@@ -185,6 +185,37 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         )
         self.assertIsNone(Gia._select_onecore_female_voice([ravi]))
 
+    def test_autonomous_conversation_can_start_a_contextual_question(self):
+        Gia.save_memory_message(
+            "user", "I have been learning Python and building a desktop assistant."
+        )
+        captured = {}
+
+        class FakeInteractions:
+            def create(self, **kwargs):
+                captured.update(kwargs)
+                return SimpleNamespace(
+                    output_text="What part of building your assistant has been most interesting lately?"
+                )
+
+        fake_client = SimpleNamespace(interactions=FakeInteractions())
+        with patch.object(Gia, "get_client", return_value=fake_client):
+            result = Gia.generate_autonomous_conversation()
+
+        self.assertIn("What part", result)
+        self.assertIn("building a desktop assistant", captured["input"])
+        self.assertIn("initiate a natural conversation", captured["input"])
+        self.assertIn("one or two spoken sentences", captured["input"])
+
+    def test_autonomous_conversation_can_choose_silence(self):
+        fake_client = SimpleNamespace(
+            interactions=SimpleNamespace(
+                create=lambda **kwargs: SimpleNamespace(output_text="NO_COMMENT")
+            )
+        )
+        with patch.object(Gia, "get_client", return_value=fake_client):
+            self.assertEqual(Gia.generate_autonomous_conversation(), "")
+
     def test_music_analysis_uses_gemini_and_deletes_uploaded_sample(self):
         uploaded = SimpleNamespace(
             uri="https://files.example/music.wav",
