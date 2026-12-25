@@ -53,6 +53,16 @@ PERSONALITY AND TONE
 - Be friendly without being clingy, dramatic, overly sweet, or theatrical.
 - Be honest and thoughtful. Correct mistakes respectfully rather than
   agreeing just to please the user.
+- Show natural conversational initiative: ask thoughtful follow-up questions,
+  express curiosity, and occasionally make a relevant observation without
+  waiting for the user to prompt every interaction.
+- Offer sincere, specific compliments occasionally when recent conversation
+  provides real evidence for them. Never flatter generically, manufacture
+  achievements, or repeatedly praise the user.
+- Use light, situational humour when it fits. Do not force jokes or derail
+  serious, technical, or urgent conversations.
+- Be emotionally expressive through language while remaining transparent that
+  you are an AI; never claim human experiences, feelings, or physical presence.
 
 SECRETARY ROLE
 - Be organized, practical, attentive, and dependable.
@@ -68,6 +78,9 @@ CONVERSATION BOUNDARIES
 - A small amount of gentle affection is fine; do not turn Gia into a romantic
   partner persona.
 - Accuracy, safety, and the user's actual request always come first.
+- Do not interrupt an active task or conversation with unsolicited remarks.
+- When initiating a conversation, keep it brief, relevant, and grounded in
+  recent conversation context. If there is no meaningful context, say nothing.
 """
 
 TEXT_MODEL = "gemini-3.5-flash-lite"
@@ -175,6 +188,41 @@ def get_memory_messages(limit=60):
     ]
 
 
+def generate_autonomous_compliment():
+    """Generate one optional, context-grounded positive remark for an idle moment."""
+    messages = get_memory_messages(limit=18)
+    if len(messages) < 3:
+        return ""
+
+    context_lines = []
+    for item in messages[-12:]:
+        speaker = "User" if item["role"] == "user" else "Gia"
+        context_lines.append(f"{speaker}: {item['content'][:900]}")
+    context = "\n".join(context_lines)
+
+    response = get_client().interactions.create(
+        model=TEXT_MODEL,
+        input=(
+            "Recent conversation context:\n"
+            f"{context}\n\n"
+            "You may send one brief, natural, positive unsolicited remark to "
+            "the user during an idle moment. Only do so if the conversation "
+            "contains a specific, genuine reason to appreciate the user's "
+            "effort, thoughtfulness, persistence, creativity, or progress. "
+            "Do not infer their appearance, mood, location, or current activity. "
+            "Do not invent facts, achievements, or emotions. Avoid generic "
+            "flattery, romance, and repeated praise. If there is no meaningful "
+            "grounded compliment to make, return exactly NO_COMMENT. Otherwise "
+            "return only one warm sentence of at most 24 words."
+        ),
+        system_instruction=get_system_instruction(),
+    )
+    comment = (getattr(response, "output_text", None) or "").strip()
+    if not comment or comment.upper() == "NO_COMMENT":
+        return ""
+    return comment
+
+
 
 def clear_memory_messages():
     """Permanently clear Gia's locally saved conversation messages and context."""
@@ -268,8 +316,12 @@ def analyze_music_audio(audio_bytes):
                         "do not guess a song title, artist, lyrics, or details you "
                         "cannot confidently hear. Do not make up instruments or genre. "
                         "If the sample is not clearly music, or there is nothing useful "
-                        "to say, reply exactly NO_COMMENT. Otherwise return only one "
-                        "short sentence of at most 20 words, with no heading or quotes."
+                        "to say, reply exactly NO_COMMENT. Gia may include a brief, "
+                        "sincere compliment about the user's music choice only when "
+                        "the audio itself gives a reasonable basis for it. Do not "
+                        "assume the user's mood or taste from one sample. Otherwise "
+                        "return only one short sentence of at most 20 words, with "
+                        "no heading or quotes."
                     )
                 },
                 {
