@@ -1,6 +1,7 @@
 import json
 import os
 import io
+import tempfile
 import wave
 import psutil
 import queue
@@ -238,6 +239,7 @@ class MusicAnalysisWorker(QThread):
 
 
 class VibeCommentWorker(QThread):
+    comment_ready = Signal(str)
     failed = Signal(str)
 
     def __init__(self, phrase, parent=None):
@@ -247,9 +249,30 @@ class VibeCommentWorker(QThread):
     def run(self):
         try:
             from Gia import stream_speak
+            self.comment_ready.emit(self.phrase)
             stream_speak(self.phrase)
         except Exception as error:
             self.failed.emit(str(error))
+
+
+class AutonomousCommentWorker(QThread):
+    comment_ready = Signal(str)
+    status_changed = Signal(str)
+    failed = Signal(str)
+
+    def run(self):
+        try:
+            from Gia import generate_autonomous_compliment, stream_speak
+            comment = generate_autonomous_compliment()
+            if not comment:
+                return
+            self.comment_ready.emit(comment)
+            self.status_changed.emit("Speaking")
+            stream_speak(comment)
+        except Exception as error:
+            self.failed.emit(str(error))
+        finally:
+            self.status_changed.emit("Idle")
 
 
 # --------------------------------------------------
@@ -641,6 +664,10 @@ class GiaWindow(QMainWindow):
         self.recording_worker = None
         self.is_recording = False
         self._pending_voice_transcript = None
+        self.recording_mode = None
+        self._pending_screen_image_path = None
+        self.autonomous_comment_worker = None
+        self.next_autonomous_comment_at = time.monotonic() + 1800
         self.startup_greeting_worker = None
         self.active_gia_message = None
         self.typing_dots = 0
@@ -671,6 +698,13 @@ class GiaWindow(QMainWindow):
         self.vibe_comment_timer.setInterval(1000)
         self.vibe_comment_timer.timeout.connect(self.maybe_analyze_music)
         self.vibe_comment_timer.start()
+
+        # Gia may occasionally initiate a short, context-grounded remark,
+        # but only while the application is genuinely idle.
+        self.autonomous_comment_timer = QTimer(self)
+        self.autonomous_comment_timer.setInterval(60000)
+        self.autonomous_comment_timer.timeout.connect(self.maybe_autonomous_comment)
+        self.autonomous_comment_timer.start()
         QTimer.singleShot(1200, self.deliver_startup_greeting)
 
     def deliver_startup_greeting(self):
@@ -1945,6 +1979,43 @@ class GiaWindow(QMainWindow):
         )
         self.mic_button.clicked.connect(self.toggle_voice_recording)
 
+        self.dictation_button = QToolButton()
+        self.dictation_button.setText("Aa")
+        self.dictation_button.setToolTip("Dictate text into the message box")
+        self.dictation_button.setAccessibleName("Dictate a message")
+        self.dictation_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.dictation_button.setFixedSize(42, 42)
+        self.dictation_button.setStyleSheet(f"""
+            QToolButton {{
+                color: {COLORS['forest']};
+                background-color: {COLORS['surface_soft']};
+                border: none; border-radius: 12px;
+                font-weight: 700; font-size: 11pt;
+            }}
+            QToolButton:hover {{ background-color: {COLORS['border']}; }}
+            QToolButton:disabled {{ color: {COLORS['muted']}; }}
+        """)
+        self.dictation_button.clicked.connect(self.toggle_dictation_recording)
+
+        self.screen_view_button = QToolButton()
+        self.screen_view_button.setText("View")
+        self.screen_view_button.setToolTip("Let Gia inspect a one-time screen or app snapshot")
+        self.screen_view_button.setAccessibleName("Share a screen or app snapshot with Gia")
+        self.screen_view_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.screen_view_button.setFixedSize(48, 42)
+        self.screen_view_button.setStyleSheet(f"""
+            QToolButton {{
+                color: {COLORS['forest']};
+                background-color: {COLORS['surface_soft']};
+                border: 1px solid {COLORS['border']};
+                border-radius: 12px;
+                font-size: 9pt; font-weight: 700;
+            }}
+            QToolButton:hover {{ background-color: {COLORS['border']}; }}
+            QToolButton:disabled {{ color: {COLORS['muted']}; }}
+        """)
+        self.screen_view_button.clicked.connect(self.share_screen_snapshot)
+
         self.send_button = QToolButton()
         self.send_button.setIcon(material_icon("send", "#FFFFFF", 21))
         self.send_button.setToolTip("Send message")
@@ -1966,10 +2037,90 @@ class GiaWindow(QMainWindow):
 
         composer.addWidget(self.attach_button)
         composer.addWidget(self.message_input, 1)
+        composer.addWidget(self.dictation_button)
         composer.addWidget(self.mic_button)
+        composer.addWidget(self.screen_view_button)
         composer.addWidget(self.send_button)
         outer.addLayout(composer)
         return panel
+
+    def share_screen_snapshot(self):
+        """Capture one user-selected screen/window snapshot; never stream in background."""
+        if self.is_worker_running() or self.is_recording:
+            return
+
+        targets = {"Entire screen": 0}
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                user32 = ctypes.windll.user32
+                callback_type = ctypes.WINFUNCTYPE(
+                    ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p
+                )
+                def collect_window(hwnd, _):
+                    if not user32.IsWindowVisible(hwnd):
+                        return True
+                    length = user32.GetWindowTextLengthW(hwnd)
+                    if length <= 0:
+                        return True
+                    buffer = ctypes.create_unicode_buffer(length + 1)
+                    user32.GetWindowTextW(hwnd, buffer, length + 1)
+                    title = buffer.value.strip()
+                    if title and title != self.windowTitle():
+                        targets[f"{title}  ·  app window"] = int(hwnd)
+                    return True
+                callback = callback_type(collect_window)
+                user32.EnumWindows(callback, 0)
+            except Exception:
+                pass
+
+        labels = list(targets.keys())
+        selected, accepted = QInputDialog.getItem(
+            self, "Gia · Screen access",
+            "Choose exactly what Gia may inspect:",
+            labels, 0, False
+        )
+        if not accepted or selected not in targets:
+            return
+
+        scope = selected
+        consent = QMessageBox.question(
+            self, "Confirm screen sharing",
+            f"Gia will capture one image of: {scope}.\n\n"
+            "That image will be sent to Gemini for analysis. No continuous "
+            "screen recording or background viewing will occur. Continue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No
+        )
+        if consent != QMessageBox.StandardButton.Yes:
+            return
+
+        screen = QApplication.primaryScreen()
+        if screen is None:
+            QMessageBox.warning(self, "Screen unavailable", "No display is available to capture.")
+            return
+        pixmap = screen.grabWindow(targets[selected])
+        if pixmap.isNull():
+            QMessageBox.warning(
+                self, "Capture failed",
+                "Windows could not capture that window. Try sharing the entire screen."
+            )
+            return
+
+        path = os.path.join(
+            tempfile.gettempdir(), f"gia-screen-{uuid.uuid4().hex}.png"
+        )
+        if not pixmap.save(path, "PNG"):
+            QMessageBox.warning(self, "Capture failed", "Gia could not save the screenshot.")
+            return
+
+        self._pending_screen_image_path = path
+        self.add_message("You", f"Shared a one-time snapshot of {scope}.", image_path=path)
+        self.start_worker(
+            "text",
+            f"Please inspect this user-shared {scope.lower()} screenshot and help me with what is visible.",
+            image_path=path
+        )
 
     def choose_image(self):
         if self.is_worker_running():
@@ -2134,7 +2285,12 @@ class GiaWindow(QMainWindow):
             return
         if self.music_started_at is None or self.music_analysis_pending:
             return
-        if self.is_worker_running() or self.is_recording or self.avatar_state == "speaking":
+        if (
+            self.is_worker_running() or self.is_recording
+            or self.avatar_state == "speaking"
+            or (self.autonomous_comment_worker is not None
+                and self.autonomous_comment_worker.isRunning())
+        ):
             return
         if self.vibe_comment_worker is not None and self.vibe_comment_worker.isRunning():
             return
@@ -2195,6 +2351,7 @@ class GiaWindow(QMainWindow):
             return
 
         self.vibe_comment_worker = VibeCommentWorker(observation, self)
+        self.vibe_comment_worker.comment_ready.connect(self.on_vibe_comment_ready)
         self.vibe_comment_worker.finished.connect(
             lambda: setattr(self, "vibe_comment_worker", None)
         )
@@ -2202,6 +2359,63 @@ class GiaWindow(QMainWindow):
             lambda error: self.music_state_label.setToolTip(error)
         )
         self.vibe_comment_worker.start()
+
+    def on_vibe_comment_ready(self, observation):
+        self.add_message("Gia", observation)
+        try:
+            from Gia import save_memory_message
+            save_memory_message("assistant", observation)
+        except Exception:
+            pass
+        self.set_avatar_emotion(self.infer_avatar_emotion(observation))
+
+    def maybe_autonomous_comment(self):
+        now = time.monotonic()
+        if now < self.next_autonomous_comment_at:
+            return
+        if (
+            self.is_worker_running() or self.is_recording
+            or self.avatar_state in {"listening", "thinking", "speaking"}
+            or self.music_active
+            or (self.vibe_comment_worker is not None
+                and self.vibe_comment_worker.isRunning())
+            or (self.music_analysis_worker is not None
+                and self.music_analysis_worker.isRunning())
+            or (self.autonomous_comment_worker is not None
+                and self.autonomous_comment_worker.isRunning())
+        ):
+            return
+
+        # Avoid frequent retries if the recent conversation offers no genuine
+        # reason for a compliment. Successful comments are spaced by 45 minutes.
+        self.next_autonomous_comment_at = now + 900
+        self.autonomous_comment_worker = AutonomousCommentWorker(self)
+        self.autonomous_comment_worker.comment_ready.connect(
+            self.on_autonomous_comment_ready
+        )
+        self.autonomous_comment_worker.status_changed.connect(self.set_status)
+        self.autonomous_comment_worker.failed.connect(
+            lambda error: print(f"Gia autonomous comment unavailable: {error}")
+        )
+        self.autonomous_comment_worker.finished.connect(
+            self.on_autonomous_comment_finished
+        )
+        self.autonomous_comment_worker.start()
+
+    def on_autonomous_comment_ready(self, comment):
+        self.add_message("Gia", comment)
+        try:
+            from Gia import save_memory_message
+            save_memory_message("assistant", comment)
+        except Exception:
+            pass
+        self.set_avatar_emotion("happy")
+        self.next_autonomous_comment_at = time.monotonic() + 2700
+
+    def on_autonomous_comment_finished(self):
+        self.autonomous_comment_worker = None
+        if not self.is_worker_running() and not self.is_recording:
+            self.set_status("Idle")
 
     def on_music_analysis_failed(self, reason):
         if hasattr(self, "music_state_label"):
@@ -2238,6 +2452,8 @@ class GiaWindow(QMainWindow):
         self.send_button.setEnabled(not busy)
         self.mic_button.setEnabled(not busy)
         self.attach_button.setEnabled(not busy)
+        self.dictation_button.setEnabled(not busy)
+        self.screen_view_button.setEnabled(not busy)
         self.clear_chat_button.setEnabled(not busy)
 
 
@@ -2430,9 +2646,12 @@ class GiaWindow(QMainWindow):
             return
 
         self.is_recording = True
+        self.recording_mode = "voice_chat"
         self.message_input.setEnabled(False)
         self.send_button.setEnabled(False)
         self.attach_button.setEnabled(False)
+        self.dictation_button.setEnabled(False)
+        self.screen_view_button.setEnabled(False)
         self.mic_button.setIcon(material_icon("close", "#FFFFFF", 20))
         self.mic_button.setToolTip("End voice chat turn")
         self.mic_button.setAccessibleName("End voice chat turn")
@@ -2454,15 +2673,57 @@ class GiaWindow(QMainWindow):
         self.recording_worker.finished.connect(self.on_recording_finished)
         self.recording_worker.start()
 
+    def toggle_dictation_recording(self):
+        if self.is_recording:
+            if self.recording_mode == "dictation":
+                self.stop_voice_recording()
+            return
+        self.start_dictation_recording()
+
+    def start_dictation_recording(self):
+        if self.is_worker_running() or (
+            self.recording_worker is not None and self.recording_worker.isRunning()
+        ):
+            return
+
+        self.is_recording = True
+        self.recording_mode = "dictation"
+        self.message_input.setEnabled(False)
+        self.send_button.setEnabled(False)
+        self.attach_button.setEnabled(False)
+        self.mic_button.setEnabled(False)
+        self.screen_view_button.setEnabled(False)
+        self.dictation_button.setText("■")
+        self.dictation_button.setStyleSheet(
+            "QToolButton { color: white; background: #D94B4B; border: none; border-radius: 12px; font-weight: 700; }"
+        )
+        self.set_status("Listening")
+        self.message_input.setPlaceholderText("Dictation recording… click Aa to finish")
+
+        self.recording_worker = RecordingWorker()
+        self.recording_worker.recording_started.connect(
+            lambda: self.set_status("Listening")
+        )
+        self.recording_worker.transcription_ready.connect(self.on_transcription_ready)
+        self.recording_worker.error_occurred.connect(self.on_recording_error)
+        self.recording_worker.finished.connect(self.on_recording_finished)
+        self.recording_worker.start()
+
     def stop_voice_recording(self):
         if not self.is_recording or self.recording_worker is None:
             return
+        mode = self.recording_mode
         self.is_recording = False
         self.recording_worker.stop_recording()
-        self.mic_button.setEnabled(False)
-        self.mic_button.setIcon(material_icon("mic", COLORS["muted"], 20))
-        self.mic_button.setToolTip("Transcribing with Gemini…")
-        self.mic_button.setAccessibleName("Transcribing voice chat with Gemini")
+        active_button = self.dictation_button if mode == "dictation" else self.mic_button
+        active_button.setEnabled(False)
+        if mode == "dictation":
+            self.dictation_button.setText("…")
+            self.dictation_button.setToolTip("Transcribing dictation…")
+        else:
+            self.mic_button.setIcon(material_icon("mic", COLORS["muted"], 20))
+            self.mic_button.setToolTip("Transcribing voice chat with Gemini…")
+            self.mic_button.setAccessibleName("Transcribing voice chat with Gemini")
         self.message_input.setPlaceholderText("Transcribing audio…")
         self.set_status("Transcribing")
 
@@ -2475,13 +2736,28 @@ class GiaWindow(QMainWindow):
         self.add_message("Gia", f"I couldn't transcribe that recording: {error}")
 
     def on_recording_finished(self):
+        mode = self.recording_mode
         self.is_recording = False
+        self.recording_mode = None
         self.recording_worker = None
         self.message_input.setEnabled(True)
         self.message_input.setPlaceholderText("Write a message to Gia...")
         self.send_button.setEnabled(True)
         self.attach_button.setEnabled(True)
+        self.dictation_button.setEnabled(True)
+        self.dictation_button.setText("Aa")
+        self.dictation_button.setToolTip("Dictate text into the message box")
+        self.dictation_button.setStyleSheet(f"""
+            QToolButton {{
+                color: {COLORS['forest']};
+                background-color: {COLORS['surface_soft']};
+                border: none; border-radius: 12px;
+                font-weight: 700; font-size: 11pt;
+            }}
+            QToolButton:hover {{ background-color: {COLORS['border']}; }}
+        """)
         self.mic_button.setEnabled(True)
+        self.screen_view_button.setEnabled(True)
         self.mic_button.setIcon(material_icon("mic", COLORS["forest"], 22))
         self.mic_button.setToolTip("Start voice chat — press to speak")
         self.mic_button.setAccessibleName("Start voice chat")
@@ -2499,8 +2775,14 @@ class GiaWindow(QMainWindow):
         transcript = self._pending_voice_transcript
         self._pending_voice_transcript = None
         if transcript:
-            self.add_message("You", transcript)
-            self.start_worker("voice_chat", transcript)
+            if mode == "dictation":
+                existing = self.message_input.text().strip()
+                combined = f"{existing} {transcript}".strip()
+                self.message_input.setText(combined)
+                self.message_input.setFocus()
+            else:
+                self.add_message("You", transcript)
+                self.start_worker("voice_chat", transcript)
 
         if self._close_when_worker_finishes:
             self._close_when_worker_finishes = False
@@ -2537,6 +2819,12 @@ class GiaWindow(QMainWindow):
         self.set_status("Idle")
         self.set_busy(False)
         self.worker = None
+        if self._pending_screen_image_path:
+            try:
+                os.unlink(self._pending_screen_image_path)
+            except OSError:
+                pass
+            self._pending_screen_image_path = None
         self.message_input.setFocus()
 
         if self._close_when_worker_finishes:
@@ -2569,6 +2857,18 @@ class GiaWindow(QMainWindow):
             self._close_when_worker_finishes = True
             self.setWindowTitle("Gia — Finishing startup greeting…")
             self.startup_greeting_worker.finished.connect(
+                lambda: QTimer.singleShot(0, self.close)
+            )
+            event.ignore()
+            return
+
+        if (
+            self.autonomous_comment_worker is not None
+            and self.autonomous_comment_worker.isRunning()
+        ):
+            self._close_when_worker_finishes = True
+            self.setWindowTitle("Gia — Finishing a conversation…")
+            self.autonomous_comment_worker.finished.connect(
                 lambda: QTimer.singleShot(0, self.close)
             )
             event.ignore()
