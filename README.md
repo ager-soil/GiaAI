@@ -4,13 +4,14 @@
 
 ## Current features
 
-- **Voice chat:** A dedicated push-to-talk conversation mode. Click to start speaking and click again to send the recording; Gia transcribes it, responds through Gemini, and speaks the reply.
-- **Dictation:** The separate **Aa** control records speech and inserts the transcript into the message composer for review and editing before the user sends it.
+- **Voice chat:** A dedicated native-audio Gemini Live session. Start the microphone once, speak naturally, and hear Gia answer in the same live session. Audio streams directly to the Live API; the app does not run a separate speech-to-text step or display a transcript. Click the microphone again to end the session.
+- **Dictation:** The separate **Aa** control records speech and inserts the transcript into the message composer for review and editing before the user sends it. This remains a distinct text-entry feature.
 - **Speech transcription:** Sends completed WAV recordings to the configured Gemini transcription model; temporary uploaded audio is deleted after transcription where possible.
 - **Screen and app snapshots:** The **View** control lets the user select the entire screen or a visible app window and explicitly confirm a one-time screenshot before it is sent to Gemini. Gia does not continuously capture or watch the screen.
 - **AI responses:** Uses Gemini to generate streamed replies, with interaction continuity during a running session.
 - **Image understanding:** Attach an image and ask Gia to analyse it.
-- **Local memory:** Saves conversation text in a SQLite database on the device and restores recent conversation history when Gia is reopened. No separate database server is required.
+- **Local memory:** Saves text-chat messages in a SQLite database on the device and restores recent text conversation history when Gia is reopened. Live voice-chat audio is not transcribed or saved as text; its context lasts for the active Live session. No separate database server is required.
+- **Character controls:** Separate Character Profile, Memory, Personality, and Feelings controls. Feelings has an adaptive mode plus saved expressive states and intensity, independent of Gia's core personality.
 - **Character voice:** Uses Gemini TTS with Sulafat as Gia's primary voice, directed toward a soft, distinctly feminine, gentle and warm delivery that blends affectionate sweetness with elegant maturity. If Gemini TTS is unavailable, Gia first uses Microsoft Heera through Windows OneCore; a female SAPI voice is the secondary fallback. Male fallback voices are never selected.
 - **3D character architecture:** The procedural Three.js renderer and avatar assets remain in the repository, but the hologram is temporarily hidden while the character composition is redesigned. The renderer can be reconnected later without rebuilding its underlying 3D architecture.
 - **Speech-aware animation:** Gia's TTS PCM amplitude drives subtle mouth movement while her voice is playing.
@@ -117,7 +118,7 @@ From the project directory, with your virtual environment activated, run:
 python interface.py
 ```
 
-The desktop app includes the animated Gia panel, conversation history, streamed Gemini replies, image attachments, separate dictation and push-to-talk voice-chat controls, one-time screen/app snapshot sharing, spoken responses, a local-time startup greeting, autonomous idle remarks, and automatic Music Vibe Mode. Music detection requires a Windows WASAPI loopback input device; if the device is unavailable, the rest of Gia continues to work normally.
+The desktop app includes the animated Gia panel, conversation history, streamed Gemini replies, image attachments, separate **Aa** dictation and native-audio Gemini Live voice-chat controls, four character controls (Profile, Memory, Personality, Feelings), one-time screen/app snapshot sharing, spoken responses, a local-time startup greeting, autonomous idle remarks, and automatic Music Vibe Mode. Music detection requires a Windows WASAPI loopback input device; if the device is unavailable, the rest of Gia continues to work normally.
 
 ### Terminal interface
 
@@ -161,7 +162,7 @@ GiaAI/
 - Store your Gemini API key in the local `.env` file.
 - Do not upload API keys, credentials, or other secrets to GitHub.
 - Text prompts and responses are sent to Google's Gemini API for processing. Gia also keeps its own local conversation-text database; local storage does not mean requests are processed offline.
-- Voice recordings are temporarily uploaded to the Gemini Files API for transcription. Gia attempts to delete the uploaded audio file after transcription.
+- The **Aa** dictation recording is temporarily uploaded to the Gemini Files API for transcription; Gia attempts to delete the uploaded audio file after transcription. Live voice chat streams microphone audio directly to Gemini Live for real-time processing. It does not request or store input/output transcripts.
 - Short Windows system-audio samples used by Music Vibe Mode are also uploaded to Gemini for analysis and deleted after analysis where possible. Music Vibe Mode captures system playback through WASAPI loopback, not microphone input.
 - Attached images and user-confirmed screen/app snapshots are sent to Gemini for analysis and are not copied into Gia's local memory database. Screen/app sharing captures one image only after explicit selection and confirmation; it is not continuous recording.
 - If a key is accidentally exposed, revoke or rotate it through the provider's console.
@@ -193,6 +194,6 @@ The reminder runner uses the Python environment that was active when the reminde
 
 ## Voice chat and startup
 
-The desktop microphone button is a turn-based voice-chat control: click once to start recording and click again to send. Gia transcribes the recording with the configured Gemini transcription model, sends the transcript through the Gemini response model, and speaks the answer. The separate **Aa** dictation control places the transcript in the composer so it can be reviewed and edited before sending. Neither mode continuously listens for a wake word. The **View** control captures a single user-selected screen or visible app window after confirmation; it does not provide a continuous live screen stream.
+The desktop microphone button opens a native-audio Gemini Live session. Once connected, microphone audio is streamed continuously while the session is active; Gemini handles speech understanding and generates audio replies directly. The application does not run a separate transcription or TTS pipeline for this mode and does not display or save voice transcripts. The same button ends the session. The separate **Aa** control remains ordinary dictation and inserts recognized text into the composer for review. Neither mode uses a wake word or listens while inactive. The **View** control captures a single user-selected screen or visible app window after confirmation; it does not provide a continuous live screen stream.
 
 Gia gives one spoken greeting each time the desktop application launches, selected from the computer's local time. In a packaged Windows build, Gia registers a Startup-folder launcher so the app starts at Windows sign-in. Running from a source checkout does not register an automatic startup entry.
