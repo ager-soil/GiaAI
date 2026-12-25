@@ -47,7 +47,7 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         self.assertIn("character presence", instruction)
         self.assertIn("indian-english", instruction)
         self.assertIn("soft-spoken", instruction)
-        self.assertIn("subtle affection", instruction)
+        self.assertIn("affectionate gentleness", instruction)
         self.assertIn("romantic companion", instruction)
         self.assertIn("mature, consensual adult conversation", instruction)
         self.assertIn("non-graphic", instruction)
