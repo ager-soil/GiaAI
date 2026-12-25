@@ -57,7 +57,7 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         self.assertIn("mature, consensual adult conversation", instruction)
         self.assertIn("non-graphic", instruction)
         self.assertIn("do not produce explicit", instruction)
-        self.assertIn("do not become possessive", instruction)
+        self.assertIn("do not impose romance", instruction)
         self.assertNotIn("do not engage in sexual content, explicit adult", instruction)
 
     def test_custom_personality_keeps_secretary_and_content_boundaries(self):
