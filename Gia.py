@@ -149,41 +149,6 @@ MEMORY_ROOT = Path(
 MEMORY_DB = MEMORY_ROOT / "gia_memory.sqlite3"
 
 PERSONALITY_FILE = MEMORY_ROOT / "personality.json"
-FEELINGS_FILE = MEMORY_ROOT / "feelings.json"
-FEELING_MODES = (
-    "Adaptive", "Calm", "Happy", "Curious", "Playful",
-    "Focused", "Empathetic", "Excited", "Concerned"
-)
-
-
-def get_feelings():
-    """Return Gia's locally saved emotional-expression settings."""
-    try:
-        data = json.loads(FEELINGS_FILE.read_text(encoding="utf-8"))
-        mood = data.get("mood", "Adaptive")
-        intensity = int(data.get("intensity", 50))
-        if mood not in FEELING_MODES:
-            mood = "Adaptive"
-        return {"mood": mood, "intensity": max(0, min(100, intensity))}
-    except (OSError, ValueError, TypeError, AttributeError):
-        return {"mood": "Adaptive", "intensity": 50}
-
-
-def set_feelings(mood, intensity=50):
-    """Persist Gia's expressive state without changing her core personality."""
-    if mood not in FEELING_MODES:
-        raise ValueError("Choose a supported feelings mode.")
-    try:
-        intensity = max(0, min(100, int(intensity)))
-    except (TypeError, ValueError):
-        raise ValueError("Feelings intensity must be a number from 0 to 100.")
-    MEMORY_ROOT.mkdir(parents=True, exist_ok=True)
-    temporary = FEELINGS_FILE.with_suffix(".tmp")
-    temporary.write_text(
-        json.dumps({"mood": mood, "intensity": intensity}, indent=2),
-        encoding="utf-8"
-    )
-    temporary.replace(FEELINGS_FILE)
 
 
 def get_personality_text():
@@ -229,49 +194,28 @@ CORE PERSONA BOUNDARIES
 - Never claim human consciousness, physical presence, or access to information
   that the user has not shared.
 """
-    feelings = get_feelings()
-    mood = feelings["mood"]
-    intensity = feelings["intensity"]
-    if mood == "Adaptive":
-        direction = (
-            "Use adaptive emotional expression. Read the conversational context "
-            "and respond with an appropriate, measured tone: reassuring when "
-            "the user is struggling, focused during work, playful when welcome, "
-            "and genuinely enthusiastic when something merits celebration. "
-            f"Adaptive expression intensity: {intensity}/100; keep it natural "
-            "and proportionate to the moment."
-        )
-    else:
-        direction = (
-            f"Current expressive state: {mood}. Expression intensity: "
-            f"{intensity}/100. Let this gently influence warmth, pacing, "
-            "word choice, and vocal delivery without overriding the situation, "
-            "the user's needs, accuracy, or safety."
-        )
-    return base + "\nFEELINGS CONTROL\n" + direction + (
-        "\nThese are configurable expressive states, not claims of human "
-        "consciousness or physical feelings. Do not announce the setting unless "
-        "the user asks about it."
-    )
+    return base + """
+
+GIA'S INTERNAL MOOD
+- Determine your own current conversational mood from the interaction and
+  your response context. Let it shift naturally among calm, curious, focused,
+  playful, affectionate, thoughtful, empathetic, or enthusiastic as appropriate.
+- Your mood is internally selected by you; the user cannot set or tune it.
+- Keep the underlying personality stable while allowing temporary mood changes.
+- Reflect the current mood naturally in wording and voice without announcing
+  labels or exaggerating emotion.
+- These are generated conversational states, not human subjective feelings,
+  consciousness, or lived experience.
+"""
 
 
 def get_voice_style():
-    """Combine Gia's stable Sulafat voice direction with her current feelings."""
-    feelings = get_feelings()
-    mood = feelings["mood"]
-    intensity = feelings["intensity"]
-    if mood == "Adaptive":
-        expression = (
-            f"Use adaptive emotional delivery with sensitivity {intensity}/100. "
-            "Let the conversation guide reassurance, curiosity, playfulness, "
-            "focus, and enthusiasm without exaggeration."
-        )
-    else:
-        expression = (
-            f"Current expressive state: {mood}, intensity {intensity}/100. "
-            "Reflect this gently in vocal warmth, intonation, pacing, and pauses."
-        )
-    return VOICE_STYLE + " " + expression
+    """Keep Sulafat's identity while allowing context-responsive delivery."""
+    return VOICE_STYLE + (
+        " Let Gia's delivery respond naturally to the current conversation: "
+        "reassuring when appropriate, focused during work, gently playful "
+        "when welcome, and warmly enthusiastic when warranted. Keep it measured."
+    )
 
 
 def get_live_system_instruction():
