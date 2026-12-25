@@ -2053,10 +2053,18 @@ class GiaWindow(QMainWindow):
         if sys.platform == "win32":
             try:
                 import ctypes
+                from ctypes import wintypes
                 user32 = ctypes.windll.user32
                 callback_type = ctypes.WINFUNCTYPE(
-                    ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p
+                    wintypes.BOOL, wintypes.HWND, wintypes.LPARAM
                 )
+                user32.IsWindowVisible.argtypes = [wintypes.HWND]
+                user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+                user32.GetWindowTextW.argtypes = [
+                    wintypes.HWND, wintypes.LPWSTR, ctypes.c_int
+                ]
+                user32.EnumWindows.argtypes = [callback_type, wintypes.LPARAM]
+
                 def collect_window(hwnd, _):
                     if not user32.IsWindowVisible(hwnd):
                         return True
@@ -2069,6 +2077,7 @@ class GiaWindow(QMainWindow):
                     if title and title != self.windowTitle():
                         targets[f"{title}  ·  app window"] = int(hwnd)
                     return True
+
                 callback = callback_type(collect_window)
                 user32.EnumWindows(callback, 0)
             except Exception:
@@ -2728,8 +2737,8 @@ class GiaWindow(QMainWindow):
         self.set_status("Transcribing")
 
     def on_transcription_ready(self, transcript):
-        # This is a voice-chat turn, not dictation: never put the transcript
-        # into the composer. Queue it until the recording worker has exited.
+        # Wait until the recording worker has exited before routing the text
+        # to either the dictation composer or the voice-chat response flow.
         self._pending_voice_transcript = transcript.strip()
 
     def on_recording_error(self, error):
