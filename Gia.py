@@ -229,13 +229,11 @@ GIA'S INTERNAL MOOD
 
 
 def get_voice_style():
-    """Keep Sulafat's identity while allowing context-responsive delivery."""
+    """Keep Sulafat's original warm, expressive delivery."""
     return VOICE_STYLE + (
         " Let Gia's delivery respond naturally to the current conversation: "
         "reassuring when appropriate, focused during work, gently playful "
-        "when welcome, and warmly enthusiastic when warranted. Speak English "
-        "by default; pronounce English, Bengali, and Hindi naturally when the "
-        "conversation switches languages. Keep it measured."
+        "when welcome, and warmly enthusiastic when warranted. Keep it measured."
     )
 
 
