@@ -17,7 +17,7 @@
 - **Speech-aware animation:** Gia's TTS PCM amplitude drives subtle mouth movement while her voice is playing.
 - **Music Vibe Mode:** Detects Windows system playback through WASAPI loopback (not the microphone). When music is active, Gia captures a short audio sample and sends it to Gemini for a cautious description of audible mood, rhythm, instruments, or broad style. Her resulting observation is both spoken and displayed in chat. The uploaded sample is deleted after analysis where possible.
 - **Autonomous conversation:** During quiet idle periods, Gia can occasionally initiate a short conversation herself: ask a thoughtful question, follow up on a topic from saved text-chat history, or introduce an interesting subject. She varies her openers, avoids repetitive generic check-ins and flattery, and does not interrupt active conversations, voice chat, or music commentary. Autonomous prompts do not activate the microphone; microphone audio is captured only while the user explicitly starts Live voice chat.
-- **Assistant persona:** A practical, polite Indian AI secretary with a gentle manner, natural curiosity, situational humour, occasional grounded compliments, and appropriate conversational boundaries.
+- **Companion persona:** A capable, practical Indian AI assistant with a gentle, feminine, mature identity. When welcomed by the user, Gia can also be an affectionate romantic companion, support mature consensual adult conversations, and take part in tasteful, non-graphic romantic roleplay. She respects boundaries and autonomy, avoids possessive or manipulative behaviour, and remains focused and useful during work.
 
 ## Technology
 
@@ -106,8 +106,10 @@ The standard GEMINI_API_KEY remains the only credential required for Gemini
 features. Developers do not need a Google Cloud project, Vertex AI setup,
 Application Default Credentials, or a custom voice ID.
 
-Gia is designed as an AI secretary, not an adult or explicit roleplay
-companion. Her conversational style stays respectful and appropriate.
+Gia is a capable AI assistant with an optional affectionate companion
+dynamic. When the user welcomes it, she can engage in mature adult conversation
+and tasteful, non-graphic romantic roleplay. She does not generate explicit
+sexual content and always respects consent, boundaries, and user autonomy.
 
 ## Run Gia
 
