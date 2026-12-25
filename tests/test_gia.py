@@ -151,6 +151,30 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         self.assertIn("elegant, mature composure", captured["contents"][0]["parts"][0]["speech_metadata"]["style"])
 
 
+    def test_stream_speak_falls_back_when_audio_dependency_import_fails(self):
+        with patch.dict(sys.modules, {"sounddevice": None}):
+            with patch.object(Gia, "_speak_locally") as local_speech:
+                Gia._GEMINI_TTS_QUOTA_EXHAUSTED = False
+                Gia.stream_speak("শুভ সকাল!")
+
+        local_speech.assert_called_once_with("শুভ সকাল!", None)
+
+    def test_onecore_voice_selection_prefers_bengali_voice_for_bengali_text(self):
+        heera = SimpleNamespace(
+            display_name="Microsoft Heera - English (India)",
+            language="en-IN",
+            gender="FEMALE",
+        )
+        bengali = SimpleNamespace(
+            display_name="Microsoft Bengali Female",
+            language="bn-IN",
+            gender="FEMALE",
+        )
+        selected = Gia._select_onecore_female_voice(
+            [heera, bengali], "শুভ সকাল!"
+        )
+        self.assertIs(selected, bengali)
+
     def test_onecore_voice_selection_prefers_heera(self):
         heera = SimpleNamespace(
             display_name="Microsoft Heera - English (India)",
