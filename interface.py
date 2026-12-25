@@ -759,16 +759,31 @@ class GiaWindow(QMainWindow):
         self.chat_area = self.create_chat_area()
         workspace.addWidget(self.chat_area, 5)
 
-        right_column = QVBoxLayout()
-        right_column.setContentsMargins(0, 0, 0, 0)
-        right_column.setSpacing(10)
+        # Advanced controls live in the Settings dialog rather than occupying
+        # permanent space in the main conversation workspace.
         self.intelligence_panel = self.create_intelligence_panel()
         self.system_monitor_panel = self.create_system_monitor_panel()
-        right_column.addWidget(self.intelligence_panel, 1)
-        right_column.addWidget(self.system_monitor_panel, 1)
-        right_container = QWidget()
-        right_container.setLayout(right_column)
-        workspace.addWidget(right_container, 3)
+        self.settings_dialog = QDialog(self)
+        self.settings_dialog.setWindowTitle("Gia · Settings")
+        self.settings_dialog.setMinimumSize(440, 620)
+        self.settings_dialog.resize(500, 720)
+        self.settings_dialog.setStyleSheet("""
+            QDialog {
+                background: #071119;
+                color: #E4F2F1;
+            }
+        """)
+        settings_layout = QVBoxLayout(self.settings_dialog)
+        settings_layout.setContentsMargins(14, 14, 14, 14)
+        settings_layout.setSpacing(12)
+        settings_heading = QLabel("SYSTEM SETTINGS")
+        settings_heading.setStyleSheet(
+            "color:#8AF5DF;font-size:10pt;font-weight:700;letter-spacing:1.5px;"
+        )
+        settings_layout.addWidget(settings_heading)
+        settings_layout.addWidget(self.intelligence_panel)
+        settings_layout.addWidget(self.system_monitor_panel)
+        settings_layout.addStretch(1)
         main_layout.addLayout(workspace, 1)
 
         # Track Gia and its helper processes (for example, Qt WebEngine) only.
@@ -1586,7 +1601,44 @@ class GiaWindow(QMainWindow):
             "padding: 7px 11px;"
         )
         layout.addWidget(system_tag)
+
+        self.settings_button = QToolButton()
+        self.settings_button.setIcon(material_icon("settings", COLORS["forest"], 19))
+        self.settings_button.setText(" Settings")
+        self.settings_button.setToolButtonStyle(
+            Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        )
+        self.settings_button.setToolTip(
+            "Open Gia's intelligence controls and resource monitor"
+        )
+        self.settings_button.setAccessibleName("Open Gia settings")
+        self.settings_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.settings_button.setMinimumHeight(36)
+        self.settings_button.setStyleSheet(f"""
+            QToolButton {{
+                color: {COLORS['text']};
+                background: {COLORS['surface_soft']};
+                border: 1px solid {COLORS['border']};
+                border-radius: 9px;
+                padding: 6px 11px;
+                font-size: 9pt;
+                font-weight: 600;
+            }}
+            QToolButton:hover {{
+                color: {COLORS['forest']};
+                background: #193A43;
+                border-color: #4B9C98;
+            }}
+        """)
+        self.settings_button.clicked.connect(self.open_settings_dialog)
+        layout.addWidget(self.settings_button)
         return header
+
+    def open_settings_dialog(self):
+        if hasattr(self, "settings_dialog"):
+            self.settings_dialog.exec()
+
+
 
     # CHAT AREA
     # --------------------------------------------------
