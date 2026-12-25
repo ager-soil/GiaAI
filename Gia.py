@@ -640,8 +640,21 @@ def _is_tts_quota_error(error):
     ))
 
 
-def _select_onecore_female_voice(voices):
-    """Prefer the user's installed Indian-English Heera voice."""
+def _select_onecore_female_voice(voices, text=""):
+    """Prefer a Bengali female voice for Bengali text, otherwise Indian Heera."""
+    is_bengali = bool(re.search(r"[\\u0980-\\u09FF]", text or ""))
+    if is_bengali:
+        bengali_voice = next(
+            (
+                voice for voice in voices
+                if str(getattr(voice, "language", "")).lower().replace("_", "-").startswith("bn")
+                and "female" in str(getattr(voice, "gender", "")).lower()
+            ),
+            None,
+        )
+        if bengali_voice is not None:
+            return bengali_voice
+
     heera = next(
         (
             voice for voice in voices
@@ -670,7 +683,7 @@ async def _speak_with_onecore(text, audio_level_callback=None):
     from winrt.windows.media.playback import MediaPlayer, MediaPlayerAudioCategory
 
     voices = list(SpeechSynthesizer.all_voices)
-    selected_voice = _select_onecore_female_voice(voices)
+    selected_voice = _select_onecore_female_voice(voices, text)
     if selected_voice is None:
         raise RuntimeError("Microsoft Heera or another female English (India) OneCore voice was not found.")
 
