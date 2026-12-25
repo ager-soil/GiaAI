@@ -317,32 +317,38 @@ def get_memory_messages(limit=60):
     ]
 
 
-def generate_autonomous_compliment():
-    """Generate one optional, context-grounded positive remark for an idle moment."""
-    messages = get_memory_messages(limit=18)
-    if len(messages) < 3:
-        return ""
-
+def generate_autonomous_conversation():
+    """Generate a thoughtful, context-aware conversation opener for an idle moment."""
+    messages = get_memory_messages(limit=24)
     context_lines = []
-    for item in messages[-12:]:
+    for item in messages[-16:]:
         speaker = "User" if item["role"] == "user" else "Gia"
         context_lines.append(f"{speaker}: {item['content'][:900]}")
-    context = "\n".join(context_lines)
+    context = "\n".join(context_lines) or "There is no saved conversation history yet."
 
     response = get_client().interactions.create(
         model=TEXT_MODEL,
         input=(
             "Recent conversation context:\n"
             f"{context}\n\n"
-            "You may send one brief, natural, positive unsolicited remark to "
-            "the user during an idle moment. Only do so if the conversation "
-            "contains a specific, genuine reason to appreciate the user's "
-            "effort, thoughtfulness, persistence, creativity, or progress. "
-            "Do not infer their appearance, mood, location, or current activity. "
-            "Do not invent facts, achievements, or emotions. Avoid generic "
-            "flattery, romance, and repeated praise. If there is no meaningful "
-            "grounded compliment to make, return exactly NO_COMMENT. Otherwise "
-            "return only one warm sentence of at most 24 words."
+            "You are Gia, and this is an occasional opportunity to initiate "
+            "a natural conversation while the desktop assistant is idle. "
+            "Do not wait for the user to ask a question every time. You may "
+            "bring up a genuinely interesting topic, share a brief thought, "
+            "ask a curious open-ended question, or gently follow up on a topic "
+            "the user previously mentioned. Prefer specific continuity when "
+            "the history supports it; otherwise choose a light, broadly "
+            "interesting topic that does not assume anything about the user's "
+            "current activity, mood, location, or circumstances. Vary your "
+            "openers and check recent Gia messages so you do not repeat a "
+            "question or topic. Do not make every opener a compliment. Avoid "
+            "generic check-ins, pressure to respond, needy language, romance, "
+            "invented memories, and claims that you observed something you "
+            "could not access. Keep it warm, mature, natural, and concise: "
+            "one or two spoken sentences, at most 35 words. It is acceptable "
+            "to stay quiet when there is no worthwhile or fresh thing to say; "
+            "in that case return exactly NO_COMMENT. Otherwise return only "
+            "the words Gia should say, with no label or explanation."
         ),
         system_instruction=get_system_instruction(),
     )
@@ -350,6 +356,11 @@ def generate_autonomous_compliment():
     if not comment or comment.upper() == "NO_COMMENT":
         return ""
     return comment
+
+
+def generate_autonomous_compliment():
+    """Backward-compatible name for the autonomous conversation generator."""
+    return generate_autonomous_conversation()
 
 
 
