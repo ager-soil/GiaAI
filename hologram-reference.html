@@ -235,7 +235,7 @@ function paintBody() {
   rim(g,()=>poly(g,BODY,true),SOFT,'35,170,235',.62);
   g.restore();
   g.globalCompositeOperation='destination-out';  // base melts into the light
-  l=g.createLinearGradient(0,1165,0,1200); l.addColorStop(0,'rgba(0,0,0,0)'); l.addColorStop(1,'rgba(0,0,0,.75)'); g.fillStyle=l; g.fillRect(0,1165,W,60);
+  l=g.createLinearGradient(0,1190,0,1205); l.addColorStop(0,'rgba(0,0,0,0)'); l.addColorStop(1,'rgba(0,0,0,.32)'); g.fillStyle=l; g.fillRect(0,1188,W,22);
   fadeLowerEdge(bodyFill);
 
   // light lines
@@ -332,10 +332,10 @@ function rings(g,time,front){
 /* ---------- soft hologram grounding ---------- */
 function fadeLowerEdge(g){
   g.save();g.globalCompositeOperation='destination-out';
-  const fade=g.createLinearGradient(0,1080,0,1210);
-  fade.addColorStop(0,'rgba(0,0,0,0)');fade.addColorStop(.35,'rgba(0,0,0,.12)');
-  fade.addColorStop(.72,'rgba(0,0,0,.58)');fade.addColorStop(1,'rgba(0,0,0,1)');
-  g.fillStyle=fade;g.fillRect(0,1070,W,150);g.restore();
+  const fade=g.createLinearGradient(0,1185,0,1210);
+  fade.addColorStop(0,'rgba(0,0,0,0)');fade.addColorStop(.35,'rgba(0,0,0,.04)');
+  fade.addColorStop(.72,'rgba(0,0,0,.20)');fade.addColorStop(1,'rgba(0,0,0,.55)');
+  g.fillStyle=fade;g.fillRect(0,1183,W,29);g.restore();
 }
 function drawBottomHaze(g,time){
   // Soft contact shadow anchors the bust to the emitter without darkening the transparent stage.
@@ -407,9 +407,9 @@ function drawBreathingTorso(g, source, phase) {
   // Deform only the bust and upper torso; keep the head, hair and lower silhouette still.
   g.save();
   g.beginPath(); poly(g, BODY, true); g.clip();
-  g.beginPath(); g.rect(0, 620, W, 430); g.clip();
+  g.beginPath(); g.rect(0, 620, W, 590); g.clip();
   g.translate(620, 810);
-  g.scale(1 + phase * .014, 1 + phase * .038);
+  g.scale(1 + phase * .014, 1 + phase * .012);
   g.translate(-620, -810);
   put(g, source);
   g.restore();
