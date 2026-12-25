@@ -268,7 +268,7 @@ class StartupGreetingWorker(QThread):
             try:
                 greeting = generate_autonomous_conversation(occasion="greeting")
             except Exception as error:
-                greeting = "শুভেচ্ছা! আজ কী নিয়ে একসঙ্গে কাজ শুরু করব?"
+                greeting = "Good morning! What would you like us to work on today?"
                 self.failed.emit(f"Greeting generation failed; using offline greeting: {error}")
             if not greeting:
                 greeting = "শুভেচ্ছা! আজ কী নিয়ে একসঙ্গে কাজ শুরু করব?"
@@ -984,7 +984,7 @@ class GiaWindow(QMainWindow):
         QTimer.singleShot(1200, self.deliver_startup_greeting)
 
     def deliver_startup_greeting(self):
-        """Generate a personalised Bengali greeting and useful work invitation."""
+        """Generate a personalised English greeting and useful work invitation."""
         self.startup_greeting_worker = StartupGreetingWorker(self)
         self.startup_greeting_worker.greeting_ready.connect(
             self.on_startup_greeting_ready
