@@ -264,12 +264,19 @@ class StartupGreetingWorker(QThread):
     def run(self):
         try:
             from Gia import generate_autonomous_conversation, stream_speak
-            greeting = generate_autonomous_conversation(occasion="greeting")
+            try:
+                greeting = generate_autonomous_conversation(occasion="greeting")
+            except Exception as error:
+                greeting = "শুভেচ্ছা! আজ কী নিয়ে একসঙ্গে কাজ শুরু করব?"
+                self.failed.emit(str(error))
             if not greeting:
                 greeting = "শুভেচ্ছা! আজ কী নিয়ে একসঙ্গে কাজ শুরু করব?"
             self.greeting_ready.emit(greeting)
             self.status_changed.emit("Speaking")
-            stream_speak(greeting)
+            try:
+                stream_speak(greeting)
+            except Exception as error:
+                self.failed.emit(str(error))
         except Exception as error:
             self.failed.emit(str(error))
         finally:
