@@ -18,6 +18,8 @@ from PySide6.QtGui import (
 )
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtMultimedia import QCamera, QImageCapture, QMediaCaptureSession, QMediaDevices
+from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -280,6 +282,87 @@ class AutonomousCommentWorker(QThread):
 # Streams text and queues sentence-sized TTS jobs.
 # Audio generation/playback runs alongside text generation.
 # --------------------------------------------------
+
+
+
+class WebcamDialog(QDialog):
+    """Explicit, user-started webcam preview and one-shot image capture."""
+
+    image_captured = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Gia · Webcam")
+        self.setMinimumSize(640, 460)
+        self.setStyleSheet("""
+            QDialog { background:#071119; color:#E4F2F1; }
+            QLabel { color:#CDE5E2; }
+            QPushButton { color:#E4F2F1;background:#17343E;
+                border:1px solid #397A78;border-radius:8px;padding:8px 12px; }
+            QPushButton:hover { background:#1B4148; }
+        """)
+        layout = QVBoxLayout(self)
+        note = QLabel(
+            "Camera is active only while this window is open. "
+            "Gia receives a still image only when you choose Capture for Gia."
+        )
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self.video_widget = QVideoWidget(self)
+        layout.addWidget(self.video_widget, 1)
+        actions = QHBoxLayout()
+        self.capture_button = QPushButton("Capture for Gia")
+        self.close_button = QPushButton("Close camera")
+        actions.addWidget(self.capture_button)
+        actions.addWidget(self.close_button)
+        layout.addLayout(actions)
+
+        devices = QMediaDevices.videoInputs()
+        if not devices:
+            raise RuntimeError("No webcam was detected by Windows.")
+        self.camera = QCamera(devices[0], self)
+        self.capture_session = QMediaCaptureSession(self)
+        self.image_capture = QImageCapture(self)
+        self.capture_session.setCamera(self.camera)
+        self.capture_session.setVideoOutput(self.video_widget)
+        self.capture_session.setImageCapture(self.image_capture)
+        self.image_capture.imageSaved.connect(self.on_image_saved)
+        self.image_capture.errorOccurred.connect(self.on_capture_error)
+        self.capture_button.clicked.connect(self.capture_for_gia)
+        self.close_button.clicked.connect(self.reject)
+        self._capture_path = None
+        self.camera.start()
+
+    def capture_for_gia(self):
+        if self._capture_path:
+            return
+        descriptor, path = tempfile.mkstemp(prefix="gia_webcam_", suffix=".jpg")
+        os.close(descriptor)
+        os.unlink(path)
+        self._capture_path = path
+        self.capture_button.setEnabled(False)
+        self.capture_button.setText("Capturing…")
+        capture_id = self.image_capture.captureToFile(path)
+        if capture_id < 0:
+            self._capture_path = None
+            self.capture_button.setEnabled(True)
+            self.capture_button.setText("Capture for Gia")
+            QMessageBox.warning(self, "Webcam", "The camera could not capture an image.")
+
+    def on_image_saved(self, capture_id, path):
+        self.camera.stop()
+        self.image_captured.emit(path)
+        self.accept()
+
+    def on_capture_error(self, capture_id, error, error_string):
+        self._capture_path = None
+        self.capture_button.setEnabled(True)
+        self.capture_button.setText("Capture for Gia")
+        QMessageBox.warning(self, "Webcam capture failed", error_string)
+
+    def closeEvent(self, event):
+        self.camera.stop()
+        super().closeEvent(event)
 
 class GiaWorker(QThread):
     status_changed = Signal(str)
@@ -1450,7 +1533,7 @@ class GiaWindow(QMainWindow):
             ("Character profile", self.show_character_dialog),
             ("Memory", self.show_memory_dialog),
             ("Personality", self.edit_personality),
-            ("Feelings", self.edit_feelings),
+            ("Webcam", self.open_webcam),
         ):
             accent = CharacterControlRail.ACCENTS[label]
             button = QPushButton(label)
@@ -1480,7 +1563,7 @@ class GiaWindow(QMainWindow):
             self, "Gia · Character Profile",
             "GIA\n\nYour personal desktop assistant.\nVoice: Sulafat\n"
             "Style: warm, expressive, playful Indian assistant\n"
-            "Feelings: independently configurable emotional expression.\n"
+            "Mood: internally determined and context-responsive.\n"
             "Live presence: breathing, listening, thinking, speaking and music-reactive motion."
         )
 
@@ -1538,60 +1621,22 @@ class GiaWindow(QMainWindow):
         except Exception as error:
             QMessageBox.warning(self, "Personality", f"Could not save settings:\n{error}")
 
-    def edit_feelings(self):
-        """Edit Gia's independent emotional-expression mode and intensity."""
+    def open_webcam(self):
+        """Open the webcam only after an explicit user action."""
         try:
-            from Gia import FEELING_MODES, get_feelings, set_feelings
-            current = get_feelings()
+            dialog = WebcamDialog(self)
         except Exception as error:
-            QMessageBox.warning(self, "Feelings", f"Could not load settings:\n{error}")
+            QMessageBox.warning(self, "Webcam unavailable", str(error))
             return
+        dialog.image_captured.connect(self.on_webcam_image_captured)
+        dialog.exec()
 
-        mood, accepted = QInputDialog.getItem(
-            self,
-            "Gia · Feelings",
-            "Choose Gia's current emotional-expression state:",
-            list(FEELING_MODES),
-            list(FEELING_MODES).index(current["mood"]),
-            False,
-        )
-        if not accepted:
-            return
-
-        intensity, accepted = QInputDialog.getInt(
-            self,
-            "Gia · Feelings Intensity",
-            "Expression intensity (0 = very subtle, 100 = strong):",
-            current["intensity"],
-            0,
-            100,
-            5,
-        )
-        if not accepted:
-            return
-
-        try:
-            set_feelings(mood, intensity)
-            avatar_emotions = {
-                "Adaptive": "neutral",
-                "Calm": "neutral",
-                "Happy": "happy",
-                "Curious": "curious",
-                "Playful": "happy",
-                "Focused": "neutral",
-                "Empathetic": "empathetic",
-                "Excited": "excited",
-                "Concerned": "empathetic",
-            }
-            self.set_avatar_emotion(avatar_emotions.get(mood, "neutral"))
-            QMessageBox.information(
-                self,
-                "Feelings updated",
-                "Gia's expressive state has been saved locally. "
-                "It will influence her next text or voice response.",
-            )
-        except Exception as error:
-            QMessageBox.warning(self, "Feelings", f"Could not save settings:\n{error}")
+    def on_webcam_image_captured(self, image_path):
+        """Send only the captured still image to Gia, then clean it up."""
+        self._pending_screen_image_path = image_path
+        prompt = "Please look at what the webcam captured and describe what you can see."
+        self.add_message("You", prompt, image_path=image_path)
+        self.start_worker("text", prompt, image_path=image_path)
 
     def show_quick_notes_dialog(self):
         """Create, view, edit and delete notes stored locally for this Windows user."""
