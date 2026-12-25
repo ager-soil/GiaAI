@@ -11,8 +11,8 @@
 - **AI responses:** Uses Gemini to generate streamed replies, with interaction continuity during a running session.
 - **Image understanding:** Attach an image and ask Gia to analyse it.
 - **Local memory:** Saves text-chat messages in a SQLite database on the device and restores recent text conversation history when Gia is reopened. Live voice-chat audio is not transcribed or saved as text; its context lasts for the active Live session. No separate database server is required.
-- **Character controls:** Character Profile, Memory, Personality, and an explicit Webcam button. Gia's conversational mood is internally determined from context and cannot be manually configured.
-- **Webcam vision:** Click Webcam to open a local camera preview. Gia receives a single still image only after the user presses Capture for Gia. Closing the preview stops the camera; there is no background webcam capture or continuous video upload.
+- **Character controls:** Character Profile, Memory, Personality, and an AI-managed Feelings section. Gia determines her conversational mood from context; users cannot manually set her mood or its intensity.
+- **Webcam vision:** Open Webcam from Settings to start a local camera preview. Gia receives a single still image only after the user presses Capture for Gia. Closing the preview stops the camera; there is no background webcam capture or continuous video upload.
 - **Character voice:** Uses Sulafat for native Gemini Live voice chat and Gemini TTS speech, with a soft, distinctly feminine, gentle and warm delivery that blends affectionate sweetness with elegant maturity. The Microsoft Heera OneCore and female SAPI fallbacks apply to ordinary TTS playback when Gemini TTS is unavailable; Live voice chat requires the Gemini Live connection and does not silently switch into a transcription-based pipeline. Male fallback voices are never selected.
 - **3D character architecture:** The procedural Three.js renderer and avatar assets remain in the repository, but the hologram is temporarily hidden while the character composition is redesigned. The renderer can be reconnected later without rebuilding its underlying 3D architecture.
 - **Speech-aware animation:** Gia's TTS PCM amplitude drives subtle mouth movement while her voice is playing.
@@ -122,7 +122,7 @@ From the project directory, with your virtual environment activated, run:
 python interface.py
 ```
 
-The desktop app includes the animated Gia panel, conversation history, streamed Gemini replies, image attachments, separate **Aa** dictation and native-audio Gemini Live voice-chat controls, four character controls (Profile, Memory, Personality, Feelings), one-time screen/app snapshot sharing, spoken responses, a local-time startup greeting, autonomous idle remarks, and automatic Music Vibe Mode. Music detection requires a Windows WASAPI loopback input device; if the device is unavailable, the rest of Gia continues to work normally.
+The desktop app includes the animated Gia panel, conversation history, streamed Gemini replies, image attachments, separate **Aa** dictation and native-audio Gemini Live voice-chat controls, four character controls (Profile, Memory, Personality, Feelings), webcam access inside **Settings**, one-time screen/app snapshot sharing, spoken responses, a local-time startup greeting, autonomous idle remarks, and automatic Music Vibe Mode. Music detection requires a Windows WASAPI loopback input device; if the device is unavailable, the rest of Gia continues to work normally.
 
 ### Terminal interface
 
