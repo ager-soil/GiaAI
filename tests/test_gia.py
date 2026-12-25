@@ -82,6 +82,13 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "supported feelings mode"):
             Gia.set_feelings("UnknownMood", 50)
 
+    def test_voice_style_uses_current_feelings_without_changing_sulafat(self):
+        Gia.set_feelings("Empathetic", 80)
+        style = Gia.get_voice_style()
+        self.assertIn("Sulafat", style)
+        self.assertIn("Empathetic", style)
+        self.assertIn("80/100", style)
+
     def test_gemini_tts_request_explicitly_selects_sulafat(self):
         audio_part = SimpleNamespace(
             inline_data=SimpleNamespace(data=b"\\x00\\x00")
