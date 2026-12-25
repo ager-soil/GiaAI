@@ -266,8 +266,13 @@ class StartupGreetingWorker(QThread):
 
     def run(self):
         try:
-            from Gia import stream_speak
-            greeting = greeting_for_local_time()
+            from Gia import generate_autonomous_conversation, stream_speak
+            greeting = generate_autonomous_conversation(occasion="greeting")
+            if not greeting:
+                greeting = (
+                    f"{greeting_for_local_time()} "
+                    "I'm here and ready to help. What shall we work on together today?"
+                )
             self.greeting_ready.emit(greeting)
             self.status_changed.emit("Speaking")
             try:
