@@ -111,6 +111,8 @@ TEXT_MODEL = "gemini-3.5-flash-lite"
 TRANSCRIPTION_MODEL = "gemini-3.5-transcribe"
 MUSIC_MODEL = "gemini-3.5-flash-lite"
 TTS_MODEL = "gemini-3.8-flash-tts"
+LIVE_MODEL = "gemini-live-1"
+LIVE_VOICE_NAME = "Sulafat"
 VOICE_NAME = "Sulafat"
 VOICE_STYLE = (
     "Speak as Gia with a distinctly feminine, soft, gentle and warm voice, "
@@ -132,6 +134,42 @@ MEMORY_ROOT = Path(
 MEMORY_DB = MEMORY_ROOT / "gia_memory.sqlite3"
 
 PERSONALITY_FILE = MEMORY_ROOT / "personality.json"
+FEELINGS_FILE = MEMORY_ROOT / "feelings.json"
+FEELING_MODES = (
+    "Adaptive", "Calm", "Happy", "Curious", "Playful",
+    "Focused", "Empathetic", "Excited", "Concerned"
+)
+
+
+def get_feelings():
+    """Return Gia's locally saved emotional-expression settings."""
+    try:
+        data = json.loads(FEELINGS_FILE.read_text(encoding="utf-8"))
+        mood = data.get("mood", "Adaptive")
+        intensity = int(data.get("intensity", 50))
+        if mood not in FEELING_MODES:
+            mood = "Adaptive"
+        return {"mood": mood, "intensity": max(0, min(100, intensity))}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {"mood": "Adaptive", "intensity": 50}
+
+
+def set_feelings(mood, intensity=50):
+    """Persist Gia's expressive state without changing her core personality."""
+    if mood not in FEELING_MODES:
+        raise ValueError("Choose a supported feelings mode.")
+    try:
+        intensity = max(0, min(100, int(intensity)))
+    except (TypeError, ValueError):
+        raise ValueError("Feelings intensity must be a number from 0 to 100.")
+    MEMORY_ROOT.mkdir(parents=True, exist_ok=True)
+    temporary = FEELINGS_FILE.with_suffix(".tmp")
+    temporary.write_text(
+        json.dumps({"mood": mood, "intensity": intensity}, indent=2),
+        encoding="utf-8"
+    )
+    temporary.replace(FEELINGS_FILE)
+
 
 def get_personality_text():
     """Return the locally customised personality or the built-in default."""
@@ -158,7 +196,7 @@ def set_personality_text(value):
 
 def get_system_instruction():
     # These boundaries remain active even if the user has saved custom text.
-    return get_personality_text() + """
+    base = get_personality_text() + """
 
 CORE PERSONA BOUNDARIES
 - Remain a polite, practical Indian AI secretary with a gentle, warm manner.
@@ -171,6 +209,43 @@ CORE PERSONA BOUNDARIES
 - Never claim human experiences, physical presence, or access to information
   that the user has not shared.
 """
+    feelings = get_feelings()
+    mood = feelings["mood"]
+    intensity = feelings["intensity"]
+    if mood == "Adaptive":
+        direction = (
+            "Use adaptive emotional expression. Read the conversational context "
+            "and respond with an appropriate, measured tone: reassuring when "
+            "the user is struggling, focused during work, playful when welcome, "
+            "and genuinely enthusiastic when something merits celebration."
+        )
+    else:
+        direction = (
+            f"Current expressive state: {mood}. Expression intensity: "
+            f"{intensity}/100. Let this gently influence warmth, pacing, "
+            "word choice, and vocal delivery without overriding the situation, "
+            "the user's needs, accuracy, or safety."
+        )
+    return base + "\\nFEELINGS CONTROL\\n" + direction + (
+        "\\nThese are configurable expressive states, not claims of human "
+        "consciousness or physical feelings. Do not announce the setting unless "
+        "the user asks about it."
+    )
+
+
+def get_live_system_instruction():
+    """Build Live-session instructions with recent local text context."""
+    instruction = get_system_instruction()
+    messages = get_memory_messages(limit=16)
+    if not messages:
+        return instruction
+    lines = [
+        "Recent local text conversation context for continuity only:"
+    ]
+    for item in messages[-12:]:
+        speaker = "User" if item["role"] == "user" else "Gia"
+        lines.append(f"{speaker}: {item['content'][:700]}")
+    return instruction + "\\n\\n" + "\\n".join(lines)
 
 
 last_id = None
