@@ -262,8 +262,8 @@ class AutonomousCommentWorker(QThread):
 
     def run(self):
         try:
-            from Gia import generate_autonomous_compliment, stream_speak
-            comment = generate_autonomous_compliment()
+            from Gia import generate_autonomous_conversation, stream_speak
+            comment = generate_autonomous_conversation()
             if not comment:
                 return
             self.comment_ready.emit(comment)
@@ -2694,8 +2694,8 @@ class GiaWindow(QMainWindow):
         ):
             return
 
-        # Avoid frequent retries if the recent conversation offers no genuine
-        # reason for a compliment. Successful comments are spaced by 45 minutes.
+        # Retry gently when there is no useful opener; successful initiations
+        # are spaced widely enough to feel occasional rather than intrusive.
         self.next_autonomous_comment_at = now + 900
         self.autonomous_comment_worker = AutonomousCommentWorker(self)
         self.autonomous_comment_worker.comment_ready.connect(
