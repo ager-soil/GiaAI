@@ -359,7 +359,7 @@ def generate_autonomous_conversation(occasion="idle"):
             "an active request to continue in Hindi or English. You may naturally "
             "include familiar English technical terms. "
             "Keep it concise and spoken: two to four sentences for a startup "
-            "greeting, one or two sentences for an idle opener, at most 55 words. "
+            "greeting, one or two spoken sentences for an idle opener, at most 55 words. "
             "Return only the words Gia should say, with no label or explanation."
         ),
         system_instruction=get_system_instruction(),
