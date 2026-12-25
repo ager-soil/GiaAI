@@ -45,7 +45,6 @@ from PySide6.QtWidgets import (
     QGraphicsDropShadowEffect,
 )
 
-from startup import greeting_for_local_time
 
 
 # --------------------------------------------------
@@ -255,6 +254,26 @@ class VibeCommentWorker(QThread):
             stream_speak(self.phrase)
         except Exception as error:
             self.failed.emit(str(error))
+
+
+class StartupGreetingWorker(QThread):
+    greeting_ready = Signal(str)
+    status_changed = Signal(str)
+    failed = Signal(str)
+
+    def run(self):
+        try:
+            from Gia import generate_autonomous_conversation, stream_speak
+            greeting = generate_autonomous_conversation(occasion="greeting")
+            if not greeting:
+                greeting = "শুভেচ্ছা! আজ কী নিয়ে একসঙ্গে কাজ শুরু করব?"
+            self.greeting_ready.emit(greeting)
+            self.status_changed.emit("Speaking")
+            stream_speak(greeting)
+        except Exception as error:
+            self.failed.emit(str(error))
+        finally:
+            self.status_changed.emit("Idle")
 
 
 class AutonomousCommentWorker(QThread):
@@ -957,17 +976,28 @@ class GiaWindow(QMainWindow):
         QTimer.singleShot(1200, self.deliver_startup_greeting)
 
     def deliver_startup_greeting(self):
-        """Greet once whenever Gia launches, using the PC's local clock."""
-        greeting = greeting_for_local_time()
-        self.add_message("Gia", greeting)
-        self.startup_greeting_worker = VibeCommentWorker(greeting, self)
+        """Generate a personalised Bengali greeting and useful work invitation."""
+        self.startup_greeting_worker = StartupGreetingWorker(self)
+        self.startup_greeting_worker.greeting_ready.connect(
+            self.on_startup_greeting_ready
+        )
+        self.startup_greeting_worker.status_changed.connect(self.set_status)
         self.startup_greeting_worker.failed.connect(
-            lambda error: self.set_status("Voice unavailable")
+            lambda error: print(f"Gia startup greeting unavailable: {error}")
         )
         self.startup_greeting_worker.finished.connect(
             lambda: setattr(self, "startup_greeting_worker", None)
         )
         self.startup_greeting_worker.start()
+
+    def on_startup_greeting_ready(self, greeting):
+        self.add_message("Gia", greeting)
+        try:
+            from Gia import save_memory_message
+            save_memory_message("assistant", greeting)
+        except Exception:
+            pass
+        self.set_avatar_emotion(self.infer_avatar_emotion(greeting))
 
     # --------------------------------------------------
     # INTERFACE STRUCTURE
