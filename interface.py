@@ -260,6 +260,7 @@ class StartupGreetingWorker(QThread):
     greeting_ready = Signal(str)
     status_changed = Signal(str)
     failed = Signal(str)
+    speech_failed = Signal(str)
 
     def run(self):
         try:
@@ -268,7 +269,7 @@ class StartupGreetingWorker(QThread):
                 greeting = generate_autonomous_conversation(occasion="greeting")
             except Exception as error:
                 greeting = "শুভেচ্ছা! আজ কী নিয়ে একসঙ্গে কাজ শুরু করব?"
-                self.failed.emit(str(error))
+                self.failed.emit(f"Greeting generation failed; using offline greeting: {error}")
             if not greeting:
                 greeting = "শুভেচ্ছা! আজ কী নিয়ে একসঙ্গে কাজ শুরু করব?"
             self.greeting_ready.emit(greeting)
@@ -276,9 +277,9 @@ class StartupGreetingWorker(QThread):
             try:
                 stream_speak(greeting)
             except Exception as error:
-                self.failed.emit(str(error))
+                self.speech_failed.emit(str(error))
         except Exception as error:
-            self.failed.emit(str(error))
+            self.speech_failed.emit(str(error))
         finally:
             self.status_changed.emit("Idle")
 
@@ -990,12 +991,25 @@ class GiaWindow(QMainWindow):
         )
         self.startup_greeting_worker.status_changed.connect(self.set_status)
         self.startup_greeting_worker.failed.connect(
-            lambda error: print(f"Gia startup greeting unavailable: {error}")
+            lambda error: print(f"Gia startup greeting notice: {error}")
+        )
+        self.startup_greeting_worker.speech_failed.connect(
+            self.on_startup_greeting_speech_failed
         )
         self.startup_greeting_worker.finished.connect(
             lambda: setattr(self, "startup_greeting_worker", None)
         )
         self.startup_greeting_worker.start()
+
+    def on_startup_greeting_speech_failed(self, error):
+        """Tell the user when the startup greeting could not be played."""
+        QMessageBox.warning(
+            self,
+            "Gia couldn't speak",
+            "Gia displayed the startup greeting, but audio playback failed. "
+            "Check your audio output and installed speech voices, then review "
+            "this error detail:\n\n" + error,
+        )
 
     def on_startup_greeting_ready(self, greeting):
         self.add_message("Gia", greeting)
