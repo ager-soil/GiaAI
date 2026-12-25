@@ -78,9 +78,9 @@ function blob(g, x, y, rx, ry, color, a = 1) {  // soft oval of light
 const BLUE='22,130,220', CYAN='50,215,255', TEAL='20,230,205', GREEN='40,255,125', ICE='205,246,255';
 
 /* ---------- shapes ---------- */
-// Reference-matched face and continuous neck/bust silhouette.
+// Reference-matched face with a natural neck taper flowing into both shoulders and the bust.
 const FACE = [[715,214],[660,222],[618,300],[570,372],[533,425],[541,482],[588,526],[632,549],[672,559],[706,543],[737,500],[758,446],[771,385],[776,310],[762,248]];
-const BODY_L = [[534,440],[546,520],[545,580],[531,625],[497,660],[430,690],[352,706],[308,738],[288,790],[272,850],[258,943]];
+const BODY_L = [[565,535],[568,580],[558,620],[540,650],[510,674],[470,688],[430,700],[352,716],[308,738],[288,790],[272,850],[258,943]];
 const BODY_L2 = [[258,943],[315,985],[380,1030],[412,1080],[442,1135],[470,1194]];
 const BODY_R = [[806,1194],[832,1155],[885,1104],[938,1062],[964,1010],[966,955],[941,908],[942,850],[932,795],[906,752],[850,727],[765,716],[704,690],[676,645],[671,558]];
 const smooth = p => { const r=[],n=(p.length-1)*10; for(let i=0;i<=n;i++) r.push(cr(p,i/n)); return r; };
@@ -470,23 +470,36 @@ function render(time) {
   g.globalCompositeOperation='source-over';
   chestBreath(g,idleBreath);
   put(g,faceFill);
-  // No separate neck patch: the neck remains part of the continuous bust silhouette.
-  // A soft under-jaw shadow blends the chin into the front of the neck.
+  // Soft jaw-to-neck transition: a natural tapered plane, not a floating head seam.
   g.save();
   g.globalCompositeOperation='source-over';
-  const underJaw=g.createLinearGradient(0,558,0,622);
-  underJaw.addColorStop(0,'rgba(1,12,24,.20)');
-  underJaw.addColorStop(.42,'rgba(2,25,40,.11)');
+  const underJaw=g.createLinearGradient(0,552,0,674);
+  underJaw.addColorStop(0,'rgba(1,12,24,.24)');
+  underJaw.addColorStop(.28,'rgba(2,25,40,.15)');
+  underJaw.addColorStop(.72,'rgba(2,25,40,.055)');
   underJaw.addColorStop(1,'rgba(2,25,40,0)');
   g.fillStyle=underJaw;
   g.beginPath();
-  g.moveTo(590,548);
-  g.quadraticCurveTo(630,579,672,582);
-  g.quadraticCurveTo(690,575,704,556);
-  g.quadraticCurveTo(692,598,660,610);
-  g.quadraticCurveTo(620,612,590,578);
+  g.moveTo(588,545);
+  g.quadraticCurveTo(628,570,672,559);
+  g.quadraticCurveTo(675,608,695,650);
+  g.quadraticCurveTo(672,676,640,683);
+  g.quadraticCurveTo(602,674,570,652);
+  g.quadraticCurveTo(590,612,588,545);
   g.closePath();
   g.fill();
+  // Fine cyan edge-light follows the neck into the collarbone, joining face and torso.
+  g.globalCompositeOperation='lighter';
+  g.strokeStyle='rgba(100,225,255,.28)';
+  g.lineWidth=2.1;
+  g.beginPath();
+  g.moveTo(590,552);
+  g.bezierCurveTo(580,594,585,635,550,665);
+  g.stroke();
+  g.beginPath();
+  g.moveTo(670,560);
+  g.bezierCurveTo(670,608,681,650,710,681);
+  g.stroke();
   g.restore();
   put(g,L.scalp);
   g.globalCompositeOperation='lighter'; put(g,L.crown); g.globalCompositeOperation='source-over';
