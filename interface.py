@@ -740,7 +740,7 @@ class CharacterControlRail(QFrame):
         "Character profile": "#55E6C1",
         "Memory": "#63B9F4",
         "Personality": "#B58AF5",
-        "Webcam": "#E8799A",
+        "Feelings": "#E8799A",
     }
 
     def __init__(self, parent=None):
@@ -1032,6 +1032,35 @@ class GiaWindow(QMainWindow):
         settings_layout.addWidget(settings_heading)
         settings_layout.addWidget(self.intelligence_panel)
         settings_layout.addWidget(self.system_monitor_panel)
+
+        visual_input_heading = QLabel("VISUAL INPUT")
+        visual_input_heading.setStyleSheet(
+            "color:#8AF5DF;font-size:9pt;font-weight:700;letter-spacing:1.2px;"
+        )
+        settings_layout.addWidget(visual_input_heading)
+        webcam_note = QLabel(
+            "Open the webcam only when you want Gia to inspect a still image. "
+            "The camera is not used in the background."
+        )
+        webcam_note.setWordWrap(True)
+        webcam_note.setStyleSheet("color:#9CB8BE;font-size:9pt;")
+        settings_layout.addWidget(webcam_note)
+        self.webcam_settings_button = QPushButton("Open Webcam")
+        self.webcam_settings_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.webcam_settings_button.setMinimumHeight(42)
+        self.webcam_settings_button.setStyleSheet("""
+            QPushButton {
+                color:#E4F2F1;background:#10232D;
+                border:1px solid #E8799A;border-radius:10px;
+                padding:9px 12px;text-align:left;font-weight:600;
+            }
+            QPushButton:hover {
+                color:#E8799A;background:#172F3A;
+                border:1px solid #E8799A;
+            }
+        """)
+        self.webcam_settings_button.clicked.connect(self.open_webcam)
+        settings_layout.addWidget(self.webcam_settings_button)
         settings_layout.addStretch(1)
         main_layout.addLayout(workspace, 1)
 
@@ -1542,7 +1571,7 @@ class GiaWindow(QMainWindow):
             ("Character profile", self.show_character_dialog),
             ("Memory", self.show_memory_dialog),
             ("Personality", self.edit_personality),
-            ("Webcam", self.open_webcam),
+            ("Feelings", self.show_feelings_dialog),
         ):
             accent = CharacterControlRail.ACCENTS[label]
             button = QPushButton(label)
@@ -1574,6 +1603,20 @@ class GiaWindow(QMainWindow):
             "Style: warm, expressive, playful Indian assistant\n"
             "Mood: internally determined and context-responsive.\n"
             "Live presence: breathing, listening, thinking, speaking and music-reactive motion."
+        )
+
+    def show_feelings_dialog(self):
+        """Explain Gia's internally managed, context-responsive mood."""
+        QMessageBox.information(
+            self,
+            "Gia · Feelings",
+            "Gia's feelings are AI-controlled. She chooses her conversational "
+            "mood from the context and can shift naturally between calm, "
+            "curious, focused, playful, affectionate, thoughtful, empathetic, "
+            "and enthusiastic.\n\n"
+            "You do not set her mood or its intensity; Gia decides how to "
+            "express herself. These are AI-generated conversational states, "
+            "not human subjective feelings or consciousness."
         )
 
     def show_memory_dialog(self):
