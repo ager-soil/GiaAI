@@ -41,7 +41,10 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
 
     def test_personality_is_a_gentle_indian_ai_secretary(self):
         instruction = Gia.get_system_instruction().lower()
-        self.assertIn("secretary role", instruction)
+        self.assertIn("assistant role", instruction)
+        self.assertIn("personal desktop ai character", instruction)
+        self.assertIn("elegant maturity", instruction)
+        self.assertIn("character presence", instruction)
         self.assertIn("indian-english", instruction)
         self.assertIn("soft-spoken", instruction)
         self.assertIn("subtle affection", instruction)
@@ -126,7 +129,31 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
 
         voice = captured["config"]["speech_config"]["voice_config"]["voice"]
         self.assertEqual(voice, "Sulafat")
-        self.assertIn("gentle, soft-spoken feminine Indian-English", captured["contents"][0]["parts"][0]["speech_metadata"]["style"])
+        self.assertIn("distinctly feminine, soft, gentle and warm", captured["contents"][0]["parts"][0]["speech_metadata"]["style"])
+        self.assertIn("elegant, mature composure", captured["contents"][0]["parts"][0]["speech_metadata"]["style"])
+
+
+    def test_onecore_voice_selection_prefers_heera(self):
+        heera = SimpleNamespace(
+            display_name="Microsoft Heera - English (India)",
+            language="en-IN",
+            gender="FEMALE",
+        )
+        ravi = SimpleNamespace(
+            display_name="Microsoft Ravi - English (India)",
+            language="en-IN",
+            gender="MALE",
+        )
+        selected = Gia._select_onecore_female_voice([ravi, heera])
+        self.assertIs(selected, heera)
+
+    def test_onecore_voice_selection_never_chooses_male_indian_voice(self):
+        ravi = SimpleNamespace(
+            display_name="Microsoft Ravi - English (India)",
+            language="en-IN",
+            gender="MALE",
+        )
+        self.assertIsNone(Gia._select_onecore_female_voice([ravi]))
 
     def test_music_analysis_uses_gemini_and_deletes_uploaded_sample(self):
         uploaded = SimpleNamespace(
