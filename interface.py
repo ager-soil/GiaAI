@@ -20,6 +20,8 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtMultimedia import QCamera, QImageCapture, QMediaCaptureSession, QMediaDevices
 from PySide6.QtMultimediaWidgets import QVideoWidget
+from startup import greeting_for_local_time
+
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
