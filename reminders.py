@@ -1,6 +1,7 @@
 """Persistent reminders and Windows Task Scheduler integration for Gia."""
 
 import html
+from contextlib import contextmanager
 import os
 import re
 import sqlite3
@@ -39,6 +40,20 @@ def _connect():
     """)
     connection.commit()
     return connection
+
+
+@contextmanager
+def _database():
+    """Commit successful transactions and always close the SQLite connection."""
+    connection = _connect()
+    try:
+        yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
 
 
 def parse_reminder_text(text, now=None):
@@ -162,7 +177,7 @@ def create_reminder(title, due_at):
     if due <= datetime.now().astimezone():
         raise ValueError("Choose a future date and time.")
     due_text = due.isoformat()
-    with _connect() as connection:
+    with _database() as connection:
         connection.execute(
             "INSERT INTO reminders (id, title, due_at, created_at) "
             "VALUES (?, ?, ?, ?)",
@@ -171,14 +186,14 @@ def create_reminder(title, due_at):
     try:
         _schedule_windows_task(reminder_id, due_text)
     except Exception:
-        with _connect() as connection:
+        with _database() as connection:
             connection.execute("DELETE FROM reminders WHERE id = ?", (reminder_id,))
         raise
     return reminder_id
 
 
 def list_reminders(include_finished=False):
-    with _connect() as connection:
+    with _database() as connection:
         if include_finished:
             rows = connection.execute(
                 "SELECT * FROM reminders ORDER BY due_at"
@@ -200,7 +215,7 @@ def _delete_task(reminder_id):
 
 
 def complete_reminder(reminder_id):
-    with _connect() as connection:
+    with _database() as connection:
         connection.execute(
             "UPDATE reminders SET status = 'completed' "
             "WHERE id = ? AND status = 'pending'", (reminder_id,)
@@ -209,7 +224,7 @@ def complete_reminder(reminder_id):
 
 
 def cancel_reminder(reminder_id):
-    with _connect() as connection:
+    with _database() as connection:
         connection.execute(
             "UPDATE reminders SET status = 'cancelled' "
             "WHERE id = ? AND status = 'pending'", (reminder_id,)
@@ -219,7 +234,7 @@ def cancel_reminder(reminder_id):
 
 def deliver_reminder(reminder_id):
     """Display a Windows toast and mark the reminder as delivered."""
-    with _connect() as connection:
+    with _database() as connection:
         row = connection.execute(
             "SELECT title, status FROM reminders WHERE id = ?", (reminder_id,)
         ).fetchone()
@@ -234,7 +249,7 @@ def deliver_reminder(reminder_id):
     )
     toast.show()
 
-    with _connect() as connection:
+    with _database() as connection:
         connection.execute(
             "UPDATE reminders SET status = 'fired', notified_at = ? "
             "WHERE id = ? AND status = 'pending'",
