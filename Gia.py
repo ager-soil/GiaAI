@@ -322,9 +322,9 @@ def analyze_music_audio(audio_bytes):
                         "cannot confidently hear. Do not make up instruments or genre. "
                         "If the sample is not clearly music, or there is nothing useful "
                         "to say, reply exactly NO_COMMENT. Gia may include a brief, "
-                        "sincere compliment about the user's music choice only when "
-                        "the audio itself gives a reasonable basis for it. Do not "
-                        "assume the user's mood or taste from one sample. Otherwise "
+                        "sincere positive observation about the music itself when "
+                        "the audio gives a reasonable basis for it. Do not infer the "
+                        "user's mood or personal taste from one sample. Otherwise "
                         "return only one short sentence of at most 20 words, with "
                         "no heading or quotes."
                     )
