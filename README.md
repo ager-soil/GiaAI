@@ -5,15 +5,18 @@
 ## Current features
 
 - **Voice chat:** A dedicated push-to-talk conversation mode. Click to start speaking and click again to send the recording; Gia transcribes it, responds through Gemini, and speaks the reply.
+- **Dictation:** The separate **Aa** control records speech and inserts the transcript into the message composer for review and editing before the user sends it.
 - **Speech transcription:** Sends completed WAV recordings to the configured Gemini transcription model; temporary uploaded audio is deleted after transcription where possible.
+- **Screen and app snapshots:** The **View** control lets the user select the entire screen or a visible app window and explicitly confirm a one-time screenshot before it is sent to Gemini. Gia does not continuously capture or watch the screen.
 - **AI responses:** Uses Gemini to generate streamed replies, with interaction continuity during a running session.
 - **Image understanding:** Attach an image and ask Gia to analyse it.
 - **Local memory:** Saves conversation text in a SQLite database on the device and restores recent conversation history when Gia is reopened. No separate database server is required.
 - **Text-to-speech:** Uses Gemini TTS with Sulafat as Gia's single voice. Her delivery is gentle, soft-spoken, polite, and naturally warm, with a simple Indian AI secretary style. Windows SAPI is used only if Gemini TTS is unavailable.
 - **3D character architecture:** The procedural Three.js renderer and avatar assets remain in the repository, but the hologram is temporarily hidden while the character composition is redesigned. The renderer can be reconnected later without rebuilding its underlying 3D architecture.
 - **Speech-aware animation:** Gia's TTS PCM amplitude drives subtle mouth movement while her voice is playing.
-- **Music Vibe Mode:** Detects Windows system playback through WASAPI loopback (not the microphone). When music is active, Gia captures a short audio sample and sends it to Gemini for a cautious description of audible mood, rhythm, instruments, or broad style. The uploaded sample is deleted after analysis where possible. Gia may make a short spoken remark when otherwise idle. Music-reactive animation remains in the 3D renderer but is not visible while the hologram is disabled.
-- **Assistant persona:** A practical, polite Indian AI secretary with a gentle manner, subtle warmth, and appropriate conversational boundaries.
+- **Music Vibe Mode:** Detects Windows system playback through WASAPI loopback (not the microphone). When music is active, Gia captures a short audio sample and sends it to Gemini for a cautious description of audible mood, rhythm, instruments, or broad style. Her resulting observation is both spoken and displayed in chat. The uploaded sample is deleted after analysis where possible.
+- **Autonomous conversation:** During idle periods, Gia can occasionally make a brief, context-grounded positive remark. She avoids generic flattery and does not interrupt active conversations or music commentary.
+- **Assistant persona:** A practical, polite Indian AI secretary with a gentle manner, natural curiosity, situational humour, occasional grounded compliments, and appropriate conversational boundaries.
 
 ## Technology
 
@@ -107,7 +110,7 @@ From the project directory, with your virtual environment activated, run:
 python interface.py
 ```
 
-The desktop app includes the animated Gia panel, conversation history, streamed Gemini replies, image attachments, dedicated voice chat, spoken responses, a local-time startup greeting, and automatic Music Vibe Mode. Music detection requires a Windows WASAPI loopback input device; if the device is unavailable, the rest of Gia continues to work normally.
+The desktop app includes the animated Gia panel, conversation history, streamed Gemini replies, image attachments, separate dictation and push-to-talk voice-chat controls, one-time screen/app snapshot sharing, spoken responses, a local-time startup greeting, autonomous idle remarks, and automatic Music Vibe Mode. Music detection requires a Windows WASAPI loopback input device; if the device is unavailable, the rest of Gia continues to work normally.
 
 ### Terminal interface
 
@@ -153,7 +156,7 @@ GiaAI/
 - Text prompts and responses are sent to Google's Gemini API for processing. Gia also keeps its own local conversation-text database; local storage does not mean requests are processed offline.
 - Voice recordings are temporarily uploaded to the Gemini Files API for transcription. Gia attempts to delete the uploaded audio file after transcription.
 - Short Windows system-audio samples used by Music Vibe Mode are also uploaded to Gemini for analysis and deleted after analysis where possible. Music Vibe Mode captures system playback through WASAPI loopback, not microphone input.
-- Attached images are sent to Gemini for analysis and are not copied into Gia's local memory database.
+- Attached images and user-confirmed screen/app snapshots are sent to Gemini for analysis and are not copied into Gia's local memory database. Screen/app sharing captures one image only after explicit selection and confirmation; it is not continuous recording.
 - If a key is accidentally exposed, revoke or rotate it through the provider's console.
 
 ## Current scope and future development
@@ -183,6 +186,6 @@ The reminder runner uses the Python environment that was active when the reminde
 
 ## Voice chat and startup
 
-The desktop microphone button is a turn-based voice-chat control, not dictation: click once to start recording and click again to send. Gia transcribes the recording with the configured Gemini transcription model, sends the transcript through the Gemini response model, and speaks the answer. It does not continuously listen for a wake word.
+The desktop microphone button is a turn-based voice-chat control: click once to start recording and click again to send. Gia transcribes the recording with the configured Gemini transcription model, sends the transcript through the Gemini response model, and speaks the answer. The separate **Aa** dictation control places the transcript in the composer so it can be reviewed and edited before sending. Neither mode continuously listens for a wake word. The **View** control captures a single user-selected screen or visible app window after confirmation; it does not provide a continuous live screen stream.
 
 Gia gives one spoken greeting each time the desktop application launches, selected from the computer's local time. In a packaged Windows build, Gia registers a Startup-folder launcher so the app starts at Windows sign-in. Running from a source checkout does not register an automatic startup entry.
