@@ -360,9 +360,18 @@ class WebcamDialog(QDialog):
         self.capture_button.setText("Capture for Gia")
         QMessageBox.warning(self, "Webcam capture failed", error_string)
 
+    def accept(self):
+        self.camera.stop()
+        super().accept()
+
+    def reject(self):
+        self.camera.stop()
+        super().reject()
+
     def closeEvent(self, event):
         self.camera.stop()
         super().closeEvent(event)
+
 
 class GiaWorker(QThread):
     status_changed = Signal(str)
