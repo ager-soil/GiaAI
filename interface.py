@@ -481,6 +481,150 @@ class RecordingWorker(QThread):
             self.error_occurred.emit(str(error))
 
 
+class LiveVoiceChatWorker(QThread):
+    """Native Gemini Live audio session; no speech-to-text or text-to-speech pipeline."""
+
+    status_changed = Signal(str)
+    speech_level = Signal(float)
+    session_ready = Signal()
+    error_occurred = Signal(str)
+
+    def __init__(self, system_instruction, parent=None):
+        super().__init__(parent)
+        self.system_instruction = system_instruction
+        self._stop_event = threading.Event()
+
+    def stop(self):
+        self._stop_event.set()
+
+    def run(self):
+        import asyncio
+        try:
+            asyncio.run(self._run_session())
+        except Exception as error:
+            if not self._stop_event.is_set():
+                self.error_occurred.emit(str(error))
+
+    async def _run_session(self):
+        import asyncio
+        import sounddevice as sd
+        import numpy as np
+        from google.genai import types
+        from Gia import get_client, LIVE_MODEL, LIVE_VOICE_NAME
+
+        loop = asyncio.get_running_loop()
+        audio_queue = asyncio.Queue(maxsize=32)
+
+        def enqueue_audio(payload):
+            if audio_queue.full():
+                try:
+                    audio_queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    pass
+            audio_queue.put_nowait(payload)
+
+        def microphone_callback(indata, frames, time_info, status):
+            try:
+                loop.call_soon_threadsafe(enqueue_audio, bytes(indata))
+            except RuntimeError:
+                pass
+
+        self.status_changed.emit("Connecting to Gia voice chat")
+        with sd.RawInputStream(
+            samplerate=16000, channels=1, dtype="int16",
+            blocksize=1600, callback=microphone_callback,
+        ), sd.RawOutputStream(
+            samplerate=24000, channels=1, dtype="int16", blocksize=0,
+        ) as output_stream:
+            config = {
+                "response_modalities": ["AUDIO"],
+                "system_instruction": self.system_instruction,
+                "speech_config": {
+                    "voice_config": {
+                        "prebuilt_voice_config": {
+                            "voice_name": LIVE_VOICE_NAME
+                        }
+                    }
+                },
+            }
+            client = get_client()
+            async with client.aio.live.connect(
+                model=LIVE_MODEL, config=config,
+            ) as session:
+                self.session_ready.emit()
+                self.status_changed.emit("Listening")
+
+                async def send_microphone_audio():
+                    while not self._stop_event.is_set():
+                        try:
+                            payload = await asyncio.wait_for(
+                                audio_queue.get(), timeout=0.2
+                            )
+                        except asyncio.TimeoutError:
+                            continue
+                        await session.send_realtime_input(
+                            audio=types.Blob(
+                                data=payload, mime_type="audio/pcm;rate=16000"
+                            )
+                        )
+
+                async def receive_gia_audio():
+                    async for response in session.receive():
+                        server_content = getattr(response, "server_content", None)
+                        if server_content is None:
+                            continue
+                        if getattr(server_content, "interrupted", False):
+                            self.speech_level.emit(0.0)
+                            self.status_changed.emit("Listening")
+                        model_turn = getattr(server_content, "model_turn", None)
+                        if model_turn is not None:
+                            for part in getattr(model_turn, "parts", []) or []:
+                                inline_data = getattr(part, "inline_data", None)
+                                audio_data = (
+                                    getattr(inline_data, "data", None)
+                                    if inline_data is not None else None
+                                )
+                                if not audio_data:
+                                    continue
+                                self.status_changed.emit("Speaking")
+                                try:
+                                    samples = np.frombuffer(audio_data, dtype=np.int16)
+                                    if samples.size:
+                                        rms = float(np.sqrt(np.mean(
+                                            np.square(samples.astype(np.float32))
+                                        )))
+                                        self.speech_level.emit(min(1.0, rms / 9000.0))
+                                except Exception:
+                                    pass
+                                await asyncio.to_thread(output_stream.write, audio_data)
+                        if getattr(server_content, "turn_complete", False):
+                            self.speech_level.emit(0.0)
+                            self.status_changed.emit("Listening")
+
+                sender = asyncio.create_task(send_microphone_audio())
+                receiver = asyncio.create_task(receive_gia_audio())
+                stop_waiter = asyncio.create_task(
+                    asyncio.to_thread(self._stop_event.wait)
+                )
+                done, pending = await asyncio.wait(
+                    {sender, receiver, stop_waiter},
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if stop_waiter not in done:
+                    for task in done:
+                        await task
+                    raise RuntimeError(
+                        "The Gemini Live connection ended unexpectedly."
+                    )
+                for task in (sender, receiver):
+                    if not task.done():
+                        task.cancel()
+                await asyncio.gather(sender, receiver, return_exceptions=True)
+                if not stop_waiter.done():
+                    stop_waiter.cancel()
+                self.speech_level.emit(0.0)
+
+
 # CENTRAL MODEL SPACE
 # Reserved for Gia's future 3D holographic model. No placeholder avatar.
 # --------------------------------------------------
@@ -493,6 +637,7 @@ class CharacterControlRail(QFrame):
         "Character profile": "#55E6C1",
         "Memory": "#63B9F4",
         "Personality": "#B58AF5",
+        "Feelings": "#E8799A",
     }
 
     def __init__(self, parent=None):
@@ -600,7 +745,7 @@ class CharacterSpineOverlay(QWidget):
             button for button in self.rail.findChildren(QPushButton)
             if button.text() in CharacterControlRail.ACCENTS and button.isVisible()
         ]
-        if len(buttons) != 3 or not self.avatar_view.isVisible():
+        if len(buttons) != 4 or not self.avatar_view.isVisible():
             return
 
         centers = [button.mapTo(self, button.rect().center()) for button in buttons]
@@ -662,6 +807,7 @@ class GiaWindow(QMainWindow):
 
         self.worker = None
         self.recording_worker = None
+        self.live_voice_worker = None
         self.is_recording = False
         self._pending_voice_transcript = None
         self.recording_mode = None
@@ -1293,6 +1439,7 @@ class GiaWindow(QMainWindow):
             ("Character profile", self.show_character_dialog),
             ("Memory", self.show_memory_dialog),
             ("Personality", self.edit_personality),
+            ("Feelings", self.edit_feelings),
         ):
             accent = CharacterControlRail.ACCENTS[label]
             button = QPushButton(label)
@@ -1322,6 +1469,7 @@ class GiaWindow(QMainWindow):
             self, "Gia · Character Profile",
             "GIA\n\nYour personal desktop assistant.\nVoice: Sulafat\n"
             "Style: warm, expressive, playful Indian assistant\n"
+            "Feelings: independently configurable emotional expression.\\n"
             "Live presence: breathing, listening, thinking, speaking and music-reactive motion."
         )
 
@@ -1378,6 +1526,49 @@ class GiaWindow(QMainWindow):
             )
         except Exception as error:
             QMessageBox.warning(self, "Personality", f"Could not save settings:\n{error}")
+
+    def edit_feelings(self):
+        """Edit Gia's independent emotional-expression mode and intensity."""
+        try:
+            from Gia import FEELING_MODES, get_feelings, set_feelings
+            current = get_feelings()
+        except Exception as error:
+            QMessageBox.warning(self, "Feelings", f"Could not load settings:\\n{error}")
+            return
+
+        mood, accepted = QInputDialog.getItem(
+            self,
+            "Gia · Feelings",
+            "Choose Gia's current emotional-expression state:",
+            list(FEELING_MODES),
+            list(FEELING_MODES).index(current["mood"]),
+            False,
+        )
+        if not accepted:
+            return
+
+        intensity, accepted = QInputDialog.getInt(
+            self,
+            "Gia · Feelings Intensity",
+            "Expression intensity (0 = very subtle, 100 = strong):",
+            current["intensity"],
+            0,
+            100,
+            5,
+        )
+        if not accepted:
+            return
+
+        try:
+            set_feelings(mood, intensity)
+            QMessageBox.information(
+                self,
+                "Feelings updated",
+                "Gia's expressive state has been saved locally. "
+                "It will influence her next text or voice response.",
+            )
+        except Exception as error:
+            QMessageBox.warning(self, "Feelings", f"Could not save settings:\\n{error}")
 
     def show_quick_notes_dialog(self):
         """Create, view, edit and delete notes stored locally for this Windows user."""
@@ -2048,7 +2239,7 @@ class GiaWindow(QMainWindow):
 
         self.mic_button = QToolButton()
         self.mic_button.setIcon(material_icon("mic", COLORS["forest"], 22))
-        self.mic_button.setToolTip("Start voice chat — press to speak")
+        self.mic_button.setToolTip("Start live voice chat with Gia")
         self.mic_button.setAccessibleName("Start voice chat")
         self.mic_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.mic_button.setFixedSize(42, 42)
@@ -2736,7 +2927,16 @@ class GiaWindow(QMainWindow):
     def start_voice_recording(self):
         if self.is_worker_running() or (
             self.recording_worker is not None and self.recording_worker.isRunning()
+        ) or (
+            self.live_voice_worker is not None and self.live_voice_worker.isRunning()
         ):
+            return
+
+        try:
+            from Gia import get_live_system_instruction
+            system_instruction = get_live_system_instruction()
+        except Exception as error:
+            self.add_message("Gia", f"Could not prepare voice chat: {error}")
             return
 
         self.is_recording = True
@@ -2747,25 +2947,56 @@ class GiaWindow(QMainWindow):
         self.dictation_button.setEnabled(False)
         self.screen_view_button.setEnabled(False)
         self.mic_button.setIcon(material_icon("close", "#FFFFFF", 20))
-        self.mic_button.setToolTip("End voice chat turn")
-        self.mic_button.setAccessibleName("End voice chat turn")
-        self.update_intelligence_controls()
+        self.mic_button.setToolTip("End live voice chat")
+        self.mic_button.setAccessibleName("End live voice chat")
         self.mic_button.setStyleSheet("""
             QToolButton { background-color: #D94B4B; border: none; border-radius: 12px; }
             QToolButton:hover { background-color: #B93636; }
         """)
-        self.set_status("Listening")
-        self.update_intelligence_controls()
-        self.message_input.setPlaceholderText("Voice chat listening… click the voice button to send")
-
-        self.recording_worker = RecordingWorker()
-        self.recording_worker.recording_started.connect(
-            lambda: self.set_status("Listening")
+        self.message_input.setPlaceholderText(
+            "Gia voice chat is active — speak naturally, then press the button to end"
         )
-        self.recording_worker.transcription_ready.connect(self.on_transcription_ready)
-        self.recording_worker.error_occurred.connect(self.on_recording_error)
-        self.recording_worker.finished.connect(self.on_recording_finished)
-        self.recording_worker.start()
+        self.set_status("Connecting to Gia voice chat")
+        self.update_intelligence_controls()
+
+        self.live_voice_worker = LiveVoiceChatWorker(system_instruction, self)
+        self.live_voice_worker.status_changed.connect(self.set_status)
+        self.live_voice_worker.speech_level.connect(self.on_speech_level)
+        self.live_voice_worker.error_occurred.connect(self.on_live_voice_error)
+        self.live_voice_worker.finished.connect(self.on_live_voice_finished)
+        self.live_voice_worker.start()
+
+    def on_live_voice_error(self, error):
+        self.add_message("Gia", f"Voice chat encountered a problem: {error}")
+
+    def on_live_voice_finished(self):
+        self.is_recording = False
+        if self.recording_mode == "voice_chat":
+            self.recording_mode = None
+        self.live_voice_worker = None
+        self.message_input.setEnabled(True)
+        self.message_input.setPlaceholderText("Write a message to Gia...")
+        self.send_button.setEnabled(True)
+        self.attach_button.setEnabled(True)
+        self.dictation_button.setEnabled(True)
+        self.mic_button.setEnabled(True)
+        self.screen_view_button.setEnabled(True)
+        self.mic_button.setIcon(material_icon("mic", COLORS["forest"], 22))
+        self.mic_button.setToolTip("Start live voice chat with Gia")
+        self.mic_button.setAccessibleName("Start live voice chat with Gia")
+        self.mic_button.setStyleSheet(f"""
+            QToolButton {{
+                background-color: {COLORS['surface_soft']};
+                border: none;
+                border-radius: 12px;
+            }}
+            QToolButton:hover {{ background-color: {COLORS['border']}; }}
+        """)
+        self.set_status("Idle")
+        self.update_intelligence_controls()
+        if self._close_when_worker_finishes:
+            self._close_when_worker_finishes = False
+            QTimer.singleShot(0, self.close)
 
     def toggle_dictation_recording(self):
         if self.is_recording:
@@ -2804,9 +3035,19 @@ class GiaWindow(QMainWindow):
         self.recording_worker.start()
 
     def stop_voice_recording(self):
-        if not self.is_recording or self.recording_worker is None:
+        if not self.is_recording:
             return
         mode = self.recording_mode
+        if mode == "voice_chat":
+            if self.live_voice_worker is not None and self.live_voice_worker.isRunning():
+                self.is_recording = False
+                self.live_voice_worker.stop()
+                self.mic_button.setEnabled(False)
+                self.message_input.setPlaceholderText("Ending Gia voice chat…")
+                self.set_status("Ending voice chat")
+            return
+        if self.recording_worker is None:
+            return
         self.is_recording = False
         self.recording_worker.stop_recording()
         active_button = self.dictation_button if mode == "dictation" else self.mic_button
@@ -2853,7 +3094,7 @@ class GiaWindow(QMainWindow):
         self.mic_button.setEnabled(True)
         self.screen_view_button.setEnabled(True)
         self.mic_button.setIcon(material_icon("mic", COLORS["forest"], 22))
-        self.mic_button.setToolTip("Start voice chat — press to speak")
+        self.mic_button.setToolTip("Start live voice chat with Gia")
         self.mic_button.setAccessibleName("Start voice chat")
         self.update_intelligence_controls()
         self.mic_button.setStyleSheet(f"""
@@ -2977,6 +3218,17 @@ class GiaWindow(QMainWindow):
             self.vibe_comment_worker.finished.connect(
                 lambda: QTimer.singleShot(0, self.close)
             )
+            event.ignore()
+            return
+
+        live_voice_active = (
+            self.live_voice_worker is not None
+            and self.live_voice_worker.isRunning()
+        )
+        if live_voice_active:
+            self._close_when_worker_finishes = True
+            self.live_voice_worker.stop()
+            self.setWindowTitle("Gia — Ending voice chat…")
             event.ignore()
             return
 
