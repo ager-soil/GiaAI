@@ -41,9 +41,10 @@ The desktop interface is built with PySide6 and Qt WebEngine. Three.js is bundle
 
 The model identifiers currently configured in `Gia.py` are:
 
-- `gemini-3.5-transcribe` — speech transcription
-- `gemini-3.5-flash-lite` — response generation
-- `gemini-3.8-flash-tts` — speech generation
+- `gemini-live-1` — native real-time audio voice chat
+- `gemini-3.5-transcribe` — ordinary dictation transcription
+- `gemini-3.5-flash-lite` — text response generation
+- `gemini-3.8-flash-tts` — spoken text responses
 
 Model availability and API access depend on your Google AI account and may change over time.
 
