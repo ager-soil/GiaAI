@@ -11,7 +11,8 @@
 - **AI responses:** Uses Gemini to generate streamed replies, with interaction continuity during a running session.
 - **Image understanding:** Attach an image and ask Gia to analyse it.
 - **Local memory:** Saves text-chat messages in a SQLite database on the device and restores recent text conversation history when Gia is reopened. Live voice-chat audio is not transcribed or saved as text; its context lasts for the active Live session. No separate database server is required.
-- **Character controls:** Separate Character Profile, Memory, Personality, and Feelings controls. Feelings has an adaptive mode plus saved expressive states and intensity, independent of Gia's core personality.
+- **Character controls:** Character Profile, Memory, Personality, and an explicit Webcam button. Gia's conversational mood is internally determined from context and cannot be manually configured.
+- **Webcam vision:** Click Webcam to open a local camera preview. Gia receives a single still image only after the user presses Capture for Gia. Closing the preview stops the camera; there is no background webcam capture or continuous video upload.
 - **Character voice:** Uses Sulafat for native Gemini Live voice chat and Gemini TTS speech, with a soft, distinctly feminine, gentle and warm delivery that blends affectionate sweetness with elegant maturity. The Microsoft Heera OneCore and female SAPI fallbacks apply to ordinary TTS playback when Gemini TTS is unavailable; Live voice chat requires the Gemini Live connection and does not silently switch into a transcription-based pipeline. Male fallback voices are never selected.
 - **3D character architecture:** The procedural Three.js renderer and avatar assets remain in the repository, but the hologram is temporarily hidden while the character composition is redesigned. The renderer can be reconnected later without rebuilding its underlying 3D architecture.
 - **Speech-aware animation:** Gia's TTS PCM amplitude drives subtle mouth movement while her voice is playing.
@@ -24,7 +25,7 @@
 - Python
 - Google GenAI Python SDK (`google-genai`)
 - Gemini Interactions API
-- `sounddevice` for microphone recording and audio playback; `soundcard` for Windows system-audio loopback capture
+- `sounddevice` for microphone recording and audio playback; `soundcard` for Windows system-audio loopback capture; PySide6 Qt Multimedia for opt-in webcam preview and still capture
 - `numpy` for lightweight local audio-level analysis
 - `soundfile` for WAV audio handling
 - `Three.js r149` (bundled locally) for the offline 3D character renderer
@@ -197,6 +198,6 @@ The reminder runner uses the Python environment that was active when the reminde
 
 ## Voice chat and startup
 
-The desktop microphone button opens a native-audio Gemini Live session. Once connected, microphone audio is streamed continuously while the session is active; Gemini handles speech understanding and generates audio replies directly. The receive loop is restarted for each completed Live response while keeping the same session and audio streams open, allowing a continuous multi-turn conversation. The application does not run a separate transcription or TTS pipeline for this mode and does not display or save voice transcripts. The same button ends the session. The separate **Aa** control remains ordinary dictation and inserts recognized text into the composer for review. Neither mode uses a wake word or listens while inactive. The **View** control captures a single user-selected screen or visible app window after confirmation; it does not provide a continuous live screen stream.
+The desktop microphone button opens a native-audio Gemini Live session. Once connected, microphone audio is streamed continuously while the session is active; Gemini handles speech understanding and generates audio replies directly. The receive loop is restarted for each completed Live response while keeping the same session and audio streams open, allowing a continuous multi-turn conversation. The application does not run a separate transcription or TTS pipeline for this mode and does not display or save voice transcripts. The same button ends the session. The separate **Aa** control remains ordinary dictation and inserts recognized text into the composer for review. Neither mode uses a wake word or listens while inactive. The **View** control captures a single user-selected screen or visible app window after confirmation; the **Webcam** control opens a local camera preview and sends only a still image after the user explicitly chooses Capture for Gia. Neither feature continuously streams visual data.
 
 Gia gives one spoken greeting each time the desktop application launches, selected from the computer's local time. When the app is idle, she may occasionally initiate a brief, context-aware conversation using saved text-chat history; she does not listen through the microphone while idle. In a packaged Windows build, Gia registers a Startup-folder launcher so the app starts at Windows sign-in. Running from a source checkout does not register an automatic startup entry.
