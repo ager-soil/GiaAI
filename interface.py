@@ -679,7 +679,7 @@ class CharacterControlRail(QFrame):
         painter.setPen(QPen(QColor("#55E6C1"), 1.8))
         painter.drawLine(0, int(middle_y), spine_x, int(middle_y))
 
-        # Three independent colored branches, one for each control.
+        # Four independent colored branches, one for each control.
         for index, (button, center_y) in enumerate(centers):
             accent = QColor(self.ACCENTS[button.text()])
             branch_end = max(spine_x + 8, button.geometry().left() - 8)
@@ -1469,7 +1469,7 @@ class GiaWindow(QMainWindow):
             self, "Gia · Character Profile",
             "GIA\n\nYour personal desktop assistant.\nVoice: Sulafat\n"
             "Style: warm, expressive, playful Indian assistant\n"
-            "Feelings: independently configurable emotional expression.\\n"
+            "Feelings: independently configurable emotional expression.\n"
             "Live presence: breathing, listening, thinking, speaking and music-reactive motion."
         )
 
@@ -1533,7 +1533,7 @@ class GiaWindow(QMainWindow):
             from Gia import FEELING_MODES, get_feelings, set_feelings
             current = get_feelings()
         except Exception as error:
-            QMessageBox.warning(self, "Feelings", f"Could not load settings:\\n{error}")
+            QMessageBox.warning(self, "Feelings", f"Could not load settings:\n{error}")
             return
 
         mood, accepted = QInputDialog.getItem(
@@ -1568,7 +1568,7 @@ class GiaWindow(QMainWindow):
                 "It will influence her next text or voice response.",
             )
         except Exception as error:
-            QMessageBox.warning(self, "Feelings", f"Could not save settings:\\n{error}")
+            QMessageBox.warning(self, "Feelings", f"Could not save settings:\n{error}")
 
     def show_quick_notes_dialog(self):
         """Create, view, edit and delete notes stored locally for this Windows user."""
