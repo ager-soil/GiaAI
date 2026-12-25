@@ -53,16 +53,21 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         self.assertIn("indian-english", instruction)
         self.assertIn("soft-spoken", instruction)
         self.assertIn("subtle affection", instruction)
-        self.assertIn("do not engage in sexual", instruction)
-        self.assertNotIn("girlfriend/boyfriend-style", instruction)
-        self.assertNotIn("mature adult questions", instruction)
+        self.assertIn("romantic companion", instruction)
+        self.assertIn("mature, consensual adult conversation", instruction)
+        self.assertIn("non-graphic", instruction)
+        self.assertIn("do not produce explicit", instruction)
+        self.assertIn("do not become possessive", instruction)
+        self.assertNotIn("do not engage in sexual content, explicit adult", instruction)
 
     def test_custom_personality_keeps_secretary_and_content_boundaries(self):
         Gia.set_personality_text("Be concise and professional.")
         instruction = Gia.get_system_instruction().lower()
         self.assertIn("be concise and professional", instruction)
-        self.assertIn("polite, practical indian ai secretary", instruction)
-        self.assertIn("do not engage in sexual", instruction)
+        self.assertIn("capable, practical indian ai assistant", instruction)
+        self.assertIn("romantic companion", instruction)
+        self.assertIn("non-graphic", instruction)
+        self.assertIn("do not generate explicit", instruction)
 
     def test_feelings_control_persists_and_updates_system_instruction(self):
         self.assertEqual(
@@ -205,6 +210,8 @@ class GiaMemoryAndStreamingTests(unittest.TestCase):
         self.assertIn("What part", result)
         self.assertIn("building a desktop assistant", captured["input"])
         self.assertIn("initiate a natural conversation", captured["input"])
+        self.assertIn("affectionate or", captured["input"])
+        self.assertIn("never force romance", captured["input"])
         self.assertIn("one or two spoken sentences", captured["input"])
 
     def test_autonomous_conversation_can_choose_silence(self):
